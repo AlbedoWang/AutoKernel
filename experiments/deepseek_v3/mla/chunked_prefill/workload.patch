@@ -1,0 +1,374 @@
+--- a/autokernel/mesh/classify.py
++++ b/autokernel/mesh/classify.py
+@@ -118,7 +118,7 @@
+         score, bias = other[0], sum(x.value for x in constants)
+     mask = score if isinstance(score, Mask) else None
+     if mask is not None:
+-        if mask.col_axis != kaxis or mask.row_map != ("block", 0) or mask.col_map != ("block", 0):
++        if mask.col_axis != kaxis or mask.row_map != ("block", 0) or mask.col_map[0] != "block":
+             return None
+         score = mask.x
+     scale, score = _scaled(score)
+@@ -174,6 +174,10 @@
+                 gqa=bool((set(q.axes) - set(k.axes)) & head_parts))
+     if mask is not None and mask.window is not None:
+         spec["window_size"] = mask.window
++    if mask is not None and mask.col_map[1]:
++        if mask.col_map[1] != g.axes[qaxis].size - g.axes[kaxis].size or mask.col_map[1] > 0:
++            return None
++        spec["key_position_start"] = mask.col_map[1]
+     if not _matches(g, op, "attention", inputs, spec):
+         return None
+     return Match("attention", tuple(inputs), spec,
+--- a/autokernel/mesh/semantics.py
++++ b/autokernel/mesh/semantics.py
+@@ -368,7 +368,8 @@
+         if cap:
+             s = Const(float(cap)) * tanh(s * Const(1.0 / float(cap)))
+         if op.spec.get("causal", False):
+-            s = Mask(s, qax, kax, window=op.spec.get("window_size"))
++            s = Mask(s, qax, kax, col_map=("block", op.spec.get("key_position_start", 0)),
++                     window=op.spec.get("window_size"))
+         if op.spec.get("norm", "softmax") == "sigmoid":
+             p = sigmoid(s + Const(float(op.spec.get("sigmoid_bias", 0.0))))
+             env[op.outputs[0]] = rsum(kax, p * v)
+--- a/autokernel/mesh/sim.py
++++ b/autokernel/mesh/sim.py
+@@ -105,8 +105,12 @@
+             self.env[t] = a
+ 
+     def eval(self, e, overrides=None):
++        pos = self.pos
++        if self.op.spec.get("causal") and (start := self.op.spec.get("key_position_start", 0)):
++            key = self.op.spec["key_axis"]
++            pos = {**pos, key: pos[key] + start}
+         return evaluate(e, self.env, self.kg.order, np.float64, overrides=overrides or {}, sizes=self.sizes,
+-                        pos_index=self.pos)
++                        pos_index=pos)
+ 
+     def to_storage(self, t, v, root):
+         v = squeeze_to(v, axes_of(root), self.kg.order) if v.ndim == len(self.kg.order) else v
+--- a/autokernel/runtime/dispatch.py
++++ b/autokernel/runtime/dispatch.py
+@@ -121,6 +121,8 @@
+     qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+     rows = _attention_ranges(g, op, qt, qa, regions[qt])
+     cols = _attention_ranges(g, op, kt, ka, regions[kt])
++    if op.spec.get("causal") and (start := op.spec.get("key_position_start", 0)):
++        cols = tuple((lo + start, hi + start) for lo, hi in cols)
+     if "window_size" in op.spec:
+         return _window_pieces(rows, cols, op.spec["window_size"])
+     return _attention_interval_pieces(rows, cols, op.spec.get("causal"), prefix=prefix)
+--- a/autokernel/workloads/aten.py
++++ b/autokernel/workloads/aten.py
+@@ -1593,6 +1593,12 @@
+                 if (q.dims[-2] is not None and keys.numel() == queries.numel() and torch.equal(keys, queries)
+                         and bool((keys[1:] > keys[:-1]).all())):
+                     causal, mask = True, None
++                elif (queries.numel() > 1 and queries.numel() < keys.numel()
++                      and torch.equal(queries, keys[-queries.numel():])
++                      and bool((keys[1:] > keys[:-1]).all())):
++                    # In query-relative coordinates the cached key prefix starts before zero.
++                    key_start = queries.numel() - keys.numel()
++                    causal, mask = True, None
+                 elif int(keys.max()) <= int(queries.min()):
+                     mask = None                 # every key at or before every query: all visible
+             if mask is not None:
+@@ -1630,6 +1636,8 @@
+             spec["gqa"] = True
+         if scale is not None:
+             spec["scale"] = float(scale)
++        if causal and key_start is not None:
++            spec["key_position_start"] = key_start
+         if positions:
+             spec["position_mask"] = True        # shared integer K and Q coordinates, or Q with a fixed K range
+             if key_start is not None:
+--- a/autokernel/workloads/deepseek_torch.py
++++ b/autokernel/workloads/deepseek_torch.py
+@@ -1,6 +1,6 @@
+ """Trace one decoder layer of Hugging Face DeepSeek-V3 (MLA attention) alone: layer 0, whose MLP is dense
+ (first_k_dense_replace), with the de-interleaved rotary embedding (rope_interleave False: the importer does not trace
+-the interleaved form).  A prefill from position 0 without a cache, or one decode step at a fixed position over a full
++the interleaved form).  A prefill from position 0 without a cache, or a causal suffix over a full
+ latent cache."""
+ import torch
+ from torch import nn
+@@ -17,15 +17,11 @@
+ 
+ 
+ class _Decode(nn.Module):
+-    """one decoder layer of a decode step at the last position of a full static cache, called as DeepseekV3Model.forward
+-    calls it: the cache before the step in (the normalized latents and the rotated positional keys, one head each), the
+-    layer output and the cache after the step's write out.  The position is a constant of the trace, so every key is at
+-    or before the query and the attention has no mask (workloads/aten.py)"""
+-
++    """HF decoder over the terminal chunk of a static cache. Prefix and chunk lengths scale together for T4."""
+     def __init__(self, layer, config, context):
+         super().__init__()
+         self.layer, self.config, self.context = layer, config, context
+-        self.register_buffer("positions", torch.full((1,), context - 1, dtype=torch.int64))
++        self.register_buffer("positions", torch.arange(context - context // (1 + 65536 // 512), context, dtype=torch.int64))
+ 
+     def forward(self, x, cos, sin, latents, rotated):
+         from transformers.cache_utils import StaticCache
+@@ -35,7 +31,7 @@
+         state = cache.layers[0]
+         state.keys, state.values = latents, rotated
+         state.device, state.is_initialized = latents.device, True
+-        state.cumulative_length = self.positions.clone()
++        state.cumulative_length = self.positions[:1].clone()
+         positions = self.positions.reshape(1, -1)
+         mask = create_causal_mask(config=self.config, inputs_embeds=x, attention_mask=None, past_key_values=cache,
+                                   position_ids=positions)
+@@ -47,7 +43,7 @@
+ def build_layer(config, batch, mesh, numerics_version, decode):
+     """layer 0 traced alone from DeepseekV3DecoderLayer.forward over a context of max_position_embeddings tokens.
+     prefill (llama_torch._Layer, from position 0 without a cache): the hidden state X0 [b, s, e] and the rotary tables
+-    cos / sin in, X1 out.  decode (_Decode, at position context - 1): X0 [b, e], cos / sin and the latent cache before
++    cos / sin in, X1 out.  cached suffix (_Decode): X0 [b, s, e], cos / sin and the latent cache before
+     the step -- Kcbefore_0 the normalized latents [b, k, r], Vcbefore_0 the rotated positional keys [b, k, p] -- in; X1
+     and the cache after the step (Kc_0, Vc_0) out"""
+     config, batch = dict(CONFIG, **(config or {})), batch or BATCH
+@@ -65,11 +61,12 @@
+             return trace(_Layer(model.layers[0], cfg), (x, cos, sin), names={0: ("b", "s", "e")},
+                          input_names={0: "X0", 1: "cos", 2: "sin"}, output_names={0: "X1"},
+                          name="deepseek_v3_prefill_layer", **kw)
+-        x = torch.empty((batch, 1, cfg.hidden_size), dtype=torch.bfloat16)
+-        cos, sin = model.rotary_emb(x, torch.full((1, 1), context - 1))
++        decode_layer = _Decode(model.layers[0], cfg, context)
++        x = torch.empty((batch, decode_layer.positions.numel(), cfg.hidden_size), dtype=torch.bfloat16)
++        cos, sin = model.rotary_emb(x, decode_layer.positions.unsqueeze(0))
+         latents = torch.empty((batch, 1, context, cfg.kv_lora_rank), dtype=torch.bfloat16)
+         rotated = torch.empty((batch, 1, context, cfg.qk_rope_head_dim), dtype=torch.bfloat16)
+-        return trace(_Decode(model.layers[0], cfg, context), (x, cos, sin, latents, rotated),
+-                     names={0: ("b", None, "e"), 3: ("b", None, "k", "r"), 4: ("b", None, "k", "p")},
++        return trace(decode_layer, (x, cos, sin, latents, rotated),
++                     names={0: ("b", "s", "e"), 3: ("b", None, "k", "r"), 4: ("b", None, "k", "p")},
+                      input_names={0: "X0", 1: "cos", 2: "sin", 3: "Kcbefore_0", 4: "Vcbefore_0"},
+                      output_names={0: "X1", 1: "Kc_0", 2: "Vc_0"}, name="deepseek_v3_decode_layer", **kw)
+--- a/proto/ir_study/common/builders.py
++++ b/proto/ir_study/common/builders.py
+@@ -94,10 +94,11 @@
+ 
+ def visible_keys(sp, rows):
+     """Union of causal key intervals needed by the given query intervals."""
++    offset = sp.get("key_position_start", 0)
+     width = sp.get("window_size")
+     if width is None:
+-        return ((0, rows[-1][1]),)
+-    return merge_ivs((max(0, lo - width + 1), hi) for lo, hi in rows)
++        return ((0, rows[-1][1] - offset),)
++    return merge_ivs((max(0, lo - offset - width + 1), hi - offset) for lo, hi in rows)
+ 
+ 
+ def needed(g, op, out, box):
+--- a/proto/ir_study/common/cases.py
++++ b/proto/ir_study/common/cases.py
+@@ -30,3 +30,3 @@
+ MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
+-SEARCH_MESHES = {**MESH_NAMES, "2x8": (("a", 2), ("b", WORLD))}
++SEARCH_MESHES = {**MESH_NAMES, "2": (("u", 2),), "4": (("u", 4),), "2x8": (("a", 2), ("b", WORLD))}
+ SUB_LAYER = ("C2", "C5")                # attention-only sub-layers: frozen (CLAUDE.md, Hard Scope Gate, 2026-12-10)
+@@ -74,14 +74,14 @@
+                              "full": dict(max_position_embeddings=32768)},
+            "deepseek_v3_prefill": {"small": dict(_MLA, max_position_embeddings=256),
+                                    "full": dict(max_position_embeddings=32768)},
+-           "deepseek_v3_decode": {"small": dict(_MLA, max_position_embeddings=64), "full": {}},
++           "deepseek_v3_decode": {"small": dict(_MLA, max_position_embeddings=2064), "full": dict(max_position_embeddings=66048)},
+            # Meta-Llama-3-70B's widths over llama_torch.CONFIG (Llama-3-8B's: the same norm epsilon, RoPE theta and
+            # vocabulary), a training sequence of 16384 tokens
+            "llama_layer_train": {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8,
+                                                intermediate_size=512, max_position_embeddings=256),
+                                  "full": dict(hidden_size=8192, intermediate_size=28672, num_attention_heads=64,
+                                               num_key_value_heads=8, max_position_embeddings=16384)}}
+-BATCH = {"llama_prefill": 1, "deepseek_v3_prefill": 1, "deepseek_v3_decode": 8, "llama_layer_train": 1}
++BATCH = {"llama_prefill": 1, "deepseek_v3_prefill": 1, "deepseek_v3_decode": 1, "llama_layer_train": 1}
+ 
+ 
+ @dataclass(frozen=True, eq=False)
+--- a/proto/ir_study/common/check.py
++++ b/proto/ir_study/common/check.py
+@@ -15,8 +15,8 @@
+ - the contributions a mask removes (plan.py: masked contributions) are those of a mask whose removed positions every
+   reduce over its column axis folds as its identity, removed for every row of the piece's box; a Compute still
+   writes values only when its region spans the contract axes, so a mask-complete partial becomes values in a Merge;
+-- an op without an expression is evaluated only when it is an in-place point index_copy (a cache write at one
+-  position, runtime/lib._run_scatter): the state over the region with the slot the index names replaced by the source;
++- an op without an expression is evaluated only when it is an index_copy (a cache write at one or more
++  positions, runtime/lib._run_scatter): the state over the region with the slot the index names replaced by the source;
+ - the tolerance follows the case's numerics: v1 keeps its declared rounding points (Casts) in fp64, v2 has none.
+ """
+ from __future__ import annotations
+@@ -191,6 +191,7 @@
+         for row, col, window in _skippable(root_of(op_kernel_graph(g, op), o), axes):
+             if row in rows:
+                 r, k = rows[row][:, None], np.arange(g.axes[col].size)[None, :]
++                k = k + op.spec.get("key_position_start", 0)
+                 hit = (r >= k) & (r - k < window) if window is not None else r >= k
+                 shape = [1] * len(axes)
+                 shape[axes.index(col)] = -1
+@@ -256,7 +257,7 @@
+             return self.bad("plan", f"{what}: not an op of {self.case.name}")
+         op = g.op_by_name(task.op)
+         kg = op_kernel_graph(g, op)
+-        if kg is None and not _point_write(op):
++        if kg is None and not _index_write(op):
+             return self.bad("unsupported", f"{what}: the op has no expression to evaluate")
+         region = self.region(task.region, kg.order if kg is not None else op.iter_axes, what)
+         if region is None or not self.device(task.dev, what):
+@@ -443,17 +444,26 @@
+     return f"the region cuts {cut}, which a concatenation / restriction addresses by offset" if cut else None
+ 
+ 
+-def _point_write(op):
+-    return op.kind == "scatter" and op.spec.get("fn") == "index_copy" and op.spec.get("point")
++def _index_write(op):
++    return op.kind == "scatter" and op.spec.get("fn") == "index_copy"
+ 
+ 
+ def _index_copy(g, op, data, pos):
+-    """an in-place point index_copy over a region: its state (input 0) with the slot along its `dim` axis that the
+-    index (input 1, one position) names replaced by the source (input 2, without that axis) -- runtime/lib._run_scatter.
+-    data: each input over the region's projection in its leaf order; pos: the region's global indices per axis"""
++    """Replace each indexed destination with its corresponding source over the given region."""
+     state, index_t, src = op.inputs
+     axes = leaves(g, state)
+     slot = g.tensors[state].axes[op.spec["dim"]]
++    if not op.spec["point"]:
++        indices = np.asarray(data[index_t]).reshape(-1).astype(np.int64)
++        if not np.array_equal(pos[slot], np.arange(g.axes[slot].size)):
++            raise ValueError("vector index_copy requires the entire destination axis")
++        if np.unique(indices).size != indices.size or np.any(indices < 0):
++            raise ValueError("expected unique nonnegative index_copy positions")
++        dst = data[state].copy()
++        select = [slice(None)] * len(axes)
++        select[axes.index(slot)] = indices
++        dst[tuple(select)] = data[src]
++        return dst
+     shape = [1] * len(axes)
+     shape[axes.index(slot)] = -1
+     at = pos[slot] == int(np.asarray(data[index_t]).reshape(-1)[0])
+@@ -576,7 +586,7 @@
+         kg = op_kernel_graph(g0, op)
+         data = {t: vals[t].reshape(_shape(g0, t)) for t in op.inputs}
+         if kg is None:
+-            if not _point_write(op):
++            if not _index_write(op):
+                 raise ValueError(f"{case.model}: the reference cannot evaluate {op.name} (no expression)")
+             vals[op.outputs[0]] = _index_copy(g0, op, data, {a: np.arange(g0.axes[a].size) for a in op.iter_axes})
+             continue
+--- a/proto/ir_study/common/cost.py
++++ b/proto/ir_study/common/cost.py
+@@ -251,11 +251,13 @@
+         g, m = self.g, self.m
+         lop = library_op(g, op)
+         flash = dispatch(g, op) == "flash"
++        start = op.spec.get("key_position_start", 0)
++        positions = tuple((lo + start, hi + start) for lo, hi in cols) if start else cols
+         pieces = (_window_pieces(rows, cols, op.spec["window_size"]) if "window_size" in op.spec
+-                  else _attention_interval_pieces(rows, cols, True, prefix=flash))
++                  else _attention_interval_pieces(rows, positions, True, prefix=flash))
+         qa, ka = op.spec["query_axis"], op.spec["key_axis"]
+         if not _regional(g, lop):
+-            whole = visible_pairs(((0, g.axes[qa].size),), ((0, g.axes[ka].size),))
++            whole = visible_pairs(((0, g.axes[qa].size),), ((start, start + g.axes[ka].size),))
+             pairs = sum(q * (q + 1) // 2 if diagonal else q * k for _, q, _, k, diagonal in pieces)
+             return self._leaf(op, ext, (qa, ka)) * (pairs / whole) + len(pieces) * self.launch
+         gm, tiling = self._tiling(op, ext, (qa, ka))
+@@ -269,7 +271,7 @@
+             go, to = self._tiling(op, ext, (ka,))
+             copies = sum(_attention_output_copy(go, layout_of(go, o, to, "out"), m) for o in op.outputs
+                          if o in self.live and (complete or o in op.stats))
+-        if complete and rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),):
++        if complete and not start and rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),):
+             return sum(calls) + copies
+         return _regional_time(gm, lop, tiling, m, flash, pieces, sum(hi - lo for lo, hi in rows), calls) + copies
+ 
+--- a/proto/ir_study/common/signature.py
++++ b/proto/ir_study/common/signature.py
+@@ -90,14 +90,15 @@
+         # a block counts as covering what the mask removes for it: a step, the keys after its last query and the
+         # queries before its first key among those the device touches at all; the device, all of them
+         q, k = o.spec["query_axis"], o.spec["key_axis"]
++        start = o.spec.get("key_position_start", 0)
+         for d, u in union.items():
+             for blk in order[d]:
+                 q0, k0 = blk[q], blk[k]
+-                blk[k] = merge_ivs(k0 + cut_ivs(u[k], ((q0[-1][1], g.axes[k].size),)))
+-                blk[q] = merge_ivs(q0 + cut_ivs(u[q], ((0, k0[0][0]),)))
++                blk[k] = merge_ivs(k0 + cut_ivs(u[k], ((q0[-1][1] - start, g.axes[k].size),)))
++                blk[q] = merge_ivs(q0 + cut_ivs(u[q], ((0, max(0, k0[0][0] + start)),)))
+             q0, k0 = u[q], u[k]
+-            u[k] = merge_ivs(k0 + ((q0[-1][1], g.axes[k].size),))
+-            u[q] = merge_ivs(q0 + ((0, k0[0][0]),))
++            u[k] = merge_ivs(k0 + ((q0[-1][1] - start, g.axes[k].size),))
++            u[q] = merge_ivs(q0 + ((0, max(0, k0[0][0] + start)),))
+     bind = []
+     for u in mesh.names:
+         axes = set()
+--- a/proto/ir_study/h100_anchor/execute.py
++++ b/proto/ir_study/h100_anchor/execute.py
+@@ -914,7 +914,7 @@
+             if meta and partial and op.spec.get("causal"):
+                 lop = replace(lop, spec=dict(lop.spec, causal=_causal_square(g, op, c.region)))
+             res = lib._run_bound_op(gm, lop, ins, outs, meta=meta)
+-        elif all(a is None or ivs(g, c.region, a) == ((0, g.axes[a].size),)
++        elif not op.spec.get("key_position_start") and all(a is None or ivs(g, c.region, a) == ((0, g.axes[a].size),)
+                  for a in (op.spec["query_axis"], op.spec["key_axis"])):
+             res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), omit_lse=not any(
+                 o in self.blocks.live for o in op.stats)))
+@@ -1483,10 +1483,11 @@
+                 else:
+                     op, = (o for o in cs.traced.ops if t in o.outputs and o.kind == "scatter")
+                     state, index, _ = op.inputs
+-                    slot = int(values[index].item())
++                    slots = values[index].reshape(-1).long()
+                     dim = op.spec["dim"]
+-                    assert slot == full.size(dim) - 1
+-                    metrics[t + "_last"] = rel_error(full.select(dim, slot), expected.select(dim, slot))
++                    slot = full.size(dim) - slots.numel()
++                    assert torch.equal(slots, torch.arange(slot, full.size(dim)))
++                    metrics[t + "_last"] = rel_error(full.index_select(dim, slots), expected.index_select(dim, slots))
+                     prefix = values[state].narrow(dim, 0, slot).bfloat16().float()
+                     assert torch.equal(full.narrow(dim, 0, slot), prefix), (rank, t)
+             errors = [None] * world
+--- a/proto/ir_study/h100_anchor/native_baselines/export.py
++++ b/proto/ir_study/h100_anchor/native_baselines/export.py
+@@ -70,10 +70,10 @@
+ 
+ 
+ def _export_decode(out, name, seq, model, g0, values, cfg, hf, t0):
+-    x = values["X0"].reshape(BATCH[model], 1, -1)
++    x = values["X0"].reshape(BATCH[model], -1, cfg.hidden_size)
+     decode = deepseek_torch._Decode(hf.layers[0], cfg, seq).cuda().eval()
+     assert torch.equal(decode.positions.cpu(), values["const0"])
+-    cos, sin = hf.rotary_emb(x.float().cuda(), decode.positions.view(1, 1))
++    cos, sin = hf.rotary_emb(x.float().cuda(), decode.positions.view(1, -1))
+     values["cos"], values["sin"] = (v.reshape_as(values[t]).cpu() for t, v in (("cos", cos), ("sin", sin)))
+     params = set(g0.params) - set(g0.meta["torch"]["consts"])
+     state = hf_state(hf.layers[0], params, values)
+@@ -85,11 +85,11 @@
+         refs[dtype] = {t: outputs[t].float().cpu() for t in g0.outputs}
+         del outputs
+     ref = refs[torch.float32]
+-    ys = decode(x.cuda(), cos, sin, *(values[t].cuda().unsqueeze(1) for t in ("Kcbefore_0", "Vcbefore_0")))
++    ys = decode(x.cuda(), cos, sin, *(values[t].cuda().reshape(BATCH[model], 1, seq, -1) for t in ("Kcbefore_0", "Vcbefore_0")))
+     for t, y in zip(g0.outputs, ys, strict=True):
+         for key, got in (("hf_fp32", y.reshape_as(ref[t]).cpu()), ("bf16", refs[torch.bfloat16][t])):
+             err = rel_error(got, ref[t])
+-            slot = rel_error(got[:, -1], ref[t][:, -1]) if got.ndim == 3 else err
++            slot = rel_error(got[..., -x.size(1):, :], ref[t][..., -x.size(1):, :])
+             print(t, list(got.shape), key, err, "last", slot, flush=True)
+             assert err <= 0.025 and slot <= 0.025
+     torch.save(dict(case=name, model=model, seq=seq, seed=0, config=cfg.to_dict(), hf=state,
+--- a/proto/ir_study/ir_c/ir.py
++++ b/proto/ir_study/ir_c/ir.py
+@@ -87,6 +87,8 @@
+ 
+ def whole_axes(op):
+     """Axes unavailable for independent cuts. A paired square rotation is checked as a unit."""
++    if op.kind == "scatter" and "shard_axes" in op.spec:
++        return set(op.iter_axes) - set(op.spec["shard_axes"])
+     if op.kind == "attention_bwd":
+         return {op.spec["query_axis"], op.spec["key_axis"]}
+     return set()

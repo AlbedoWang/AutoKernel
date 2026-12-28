@@ -8,6 +8,7 @@ from math import prod
 import gurobipy as gp
 
 from proto.ir_study.common import cost
+from proto.ir_study.common.topology import collective_time, remote
 from proto.ir_study.common.plan import Compute, Move
 from proto.ir_study.h100_anchor.execute import axis_map, ivs, project
 from proto.ir_study.h100_anchor.plans import report_json
@@ -69,7 +70,8 @@ def _physical(run, phases, loads):
                 mv = run.tasks[j]
                 scatter[mv.dst] += stream(2 * cost.nbytes(g, mv.tensor, mv.box))
             held = run._wire(node) * n / (n - 1)
-            node.dur = cost.mover_time(blocks.m, cost.NCCL_OF["all_gather"], held, n) + max(scatter.values())
+            members = tuple(d for _, d in node.res)
+            node.dur = collective_time(blocks.m, "all_gather", round(held), members) + max(scatter.values())
 
     for active in phases:
         for k in sorted(active):
@@ -104,10 +106,8 @@ def _collective_time(m, node, payload):
     """Library-only portion of the materialized node. Invert _wire's per-rank payload convention."""
     n = len(node.res)
     kind = node.name.split()[0].removeprefix("nccl:").replace("-", "_")
-    if kind == "rotation":
-        return cost.piece_time(m, "nccl", payload, n)
-    size = round(payload * n / (n - 1) / (2 if kind == "all_reduce" else 1))
-    return cost.mover_time(m, cost.NCCL_OF[kind], size, n)
+    size = payload if kind == "rotation" else round(payload * n / (n - 1) / (2 if kind == "all_reduce" else 1))
+    return collective_time(m, kind, size, tuple(d for _, d in node.res))
 
 
 def _region(run, nodes, sizes, phases, loads, side, following, cold):
@@ -130,11 +130,13 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
         elif node.kind == "nccl" and not run.serial:
             payload = run._wire(node)
             library = _collective_time(m, node, payload)
+            local = not remote(tuple(d for _, d in node.res))
             for resource in node.res:
                 traffic[resource] += 2 * payload * 1e6 / m.memories["hbm"].peak
-                wire = payload * 1e6 / m.movers["peer_ce"].curve.peak
-                link[resource] += wire
-                payload_time[resource[1]] += min(wire, library * 1e6)
+                if local:
+                    wire = payload * 1e6 / m.movers["peer_ce"].curve.peak
+                    link[resource] += wire
+                    payload_time[resource[1]] += min(wire, library * 1e6)
                 # Send concatenation, receive copies and any final local fold share the GPU with compute.
                 packing[resource[1]] += max(0., node.dur - library) * 1e6
     lines = {(1., 0.)}

@@ -13,6 +13,7 @@ checks and timing. The launcher handles `torchrun` internally. Give each invocat
 - **GPU execution** needs one node with eight visible H100s, CUDA, NCCL, Triton and the attention libraries
   used by the plan. C8 also needs FA3 and TorchTitan with AsyncTP support in the same Python environment.
 - **Mesh** defaults to `8`. The alternatives `2x4` and `4x2` also use all eight GPUs.
+  `2x8` is an offline two-host target and requires `--search-only`.
 
 | `--case` | Workload | `--rotary` for GPU execution |
 |---|---|---|
@@ -29,6 +30,9 @@ mkdir -p results
 
 # Search only on a CPU host. No rotary file or GPU is required.
 python -m proto.ir_study.h100_anchor.e2e results/c8-search --case C8 --mesh 8 --search-only
+
+# Two hosts of eight H100s, CPU search and replay only.
+python -m proto.ir_study.h100_anchor.e2e results/c7-two-host --case C7 --mesh 2x8 --search-only
 
 # Full training comparison after preparing results/c8-rotary.pt.
 python -m proto.ir_study.h100_anchor.e2e results/c8 --case C8 --mesh 8 --rotary results/c8-rotary.pt
@@ -47,6 +51,22 @@ BF16 inputs, FA3 and no activation checkpointing. The measured region excludes e
 head and the optimizer update. For native prefill comparisons, supply the same C4 or C6 export to both
 implementations so they use identical rotary tables.
 
+### Two-host search
+
+The layer trace, e-graph, spatial solver, temporal search and replay use the requested mesh.
+Ranks 0–7 and 8–15 occupy separate hosts. Local groups keep the existing CE and NCCL prices.
+For a group spanning hosts, only expressible NCCL collectives are eligible. The lookup uses the
+actual participant counts per host and the bytes of that collective. For example, ranks 0 and 8
+use the two-host, one-rank-per-host profile. A single collective spanning all 16 ranks uses the
+two-host, eight-ranks-per-host profile once. Unpriced or unimplemented transfers are excluded.
+
+The remote costs use a provisional [AutoParallel RoCE 400G profile](https://github.com/meta-pytorch/autoparallel/blob/099ba293586192f7978cc419902d26e492d1bb53/autoparallel/cost_models/nccl_cost_model.py#L1388-L1405)
+([parameters and license](proto/ir_study/common/_autoparallel/)). The schedule retains NCCL queue
+occupancy and HBM traffic. The local CE link and local AllGather contention factors apply only within
+a host. Contention between different groups sharing a NIC is uncalibrated. The GPU executor remains
+single-host. C8 requires measured FA3 rows for every generated shape, including the new 2D shards.
+A missing row stops training search before plan selection.
+
 ### Search and results
 
 Every run builds the e-graph and searches spatial layouts and temporal decompositions from scratch.
@@ -64,8 +84,10 @@ CPU replay checks plan structure. Use GPU measurements for performance claims an
 establish actual communication overlap. See the [IR C run guide](proto/ir_study/h100_anchor/TRAINING.md)
 for input preparation, search budgets, validation and diagnostics.
 
-For the full 8B step, 70B four-block training and LoRA, MLA decode and chunked prefill,
-use the [five-workload reproduction guide](artifacts/five-workloads/README.md).
+For fresh searches with the current checkout, see [experiments](experiments/README.md).
+It groups the 8B step, 70B four-block training and LoRA, Mistral sliding windows and
+both MLA workloads by model. For the original comparison, use the
+[five-workload reproduction guide](artifacts/five-workloads/README.md).
 It pins the experiment source, restores each search and execution variant and lists
 the AutoParallel, TorchTitan and Megatron commands with their validation limits.
 The [original comparison plan](proto/ir_study/h100_anchor/COMPARISON.md) describes the protocol.

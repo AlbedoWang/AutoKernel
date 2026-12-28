@@ -25,8 +25,10 @@ from functools import lru_cache
 
 from proto.ir_study.common.plan import Box
 
-MESHES = ((("u", 8),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
+WORLD = 8  # ranks per H100 host
+MESHES = ((("u", WORLD),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
 MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
+SEARCH_MESHES = {**MESH_NAMES, "2x8": (("a", 2), ("b", WORLD))}
 SUB_LAYER = ("C2", "C5")                # attention-only sub-layers: frozen (CLAUDE.md, Hard Scope Gate, 2026-12-10)
 FROZEN = "Sub-layer C2/C5 frozen; use C4/C6 full layer."
 
@@ -53,10 +55,9 @@ def target(args):
 
 
 def mesh_name(mesh):
-    """the --mesh name of a MESHES entry"""
+    """the --mesh name of a search target"""
     mesh = tuple(tuple(d) for d in mesh)
-    return next(k for k, v in MESH_NAMES.items() if v == mesh)
-WORLD = 8
+    return next(k for k, v in SEARCH_MESHES.items() if v == mesh)
 SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the prefill layers
 CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
          "C5": ("deepseek_v3_prefill", "above"), "C6": ("deepseek_v3_prefill", "whole"),
@@ -123,9 +124,9 @@ def leaves(g, t):
     return tuple(p for a in g.tensors[t].axes for p in g.leaf_axes(a))
 
 
-def case(name, size="small"):
+def case(name, size="small", mesh=None):
     model, part = CASES[name]
-    g0, g, sharded = _layer(model, size)
+    g0, g, sharded = _layer(model, size, tuple(n for _, n in mesh) if mesh is not None else (WORLD,))
     class_of, producers = _classes(g)
     if part == "train":
         # a training step's layer: its outputs and every weight's gradient -- what the weight's optimizer op reads
@@ -166,11 +167,11 @@ def case(name, size="small"):
 
 
 @lru_cache(maxsize=None)
-def _layer(model, size):
+def _layer(model, size, shape):
     """(the traced layer, the extracted graph, the axis the registry's I/O layouts shard or None)"""
     from autokernel.search.problem import structure
     from autokernel.workloads.registry import workload
-    g0, kw = workload(dict(kind="torch", model=model, L=1, batch=BATCH[model], mesh=[WORLD], ends={},
+    g0, kw = workload(dict(kind="torch", model=model, L=1, batch=BATCH[model], mesh=list(shape), ends={},
                            config=CONFIGS[model][size]))
     layouts = (*kw["input_layouts"].values(), *kw["output_layouts"].values())
     axes = {s.axis for lay in layouts for _, s in lay.per_unit if s.kind == "S"}

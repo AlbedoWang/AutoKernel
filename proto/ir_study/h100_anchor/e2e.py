@@ -13,9 +13,10 @@ from pathlib import Path
 from autokernel import paths
 from autokernel.mesh.ir import Mesh
 from autokernel.price.machine import load
-from proto.ir_study.common.cases import BATCH, CONFIGS, MESH_NAMES, case, mesh_name
+from proto.ir_study.common.cases import BATCH, CONFIGS, SEARCH_MESHES, WORLD, case, mesh_name
 from proto.ir_study.common.cost import nbytes, price
-from proto.ir_study.common.plan import Box
+from proto.ir_study.common.plan import Box, Move
+from proto.ir_study.common.topology import profile
 from proto.ir_study.h100_anchor import plans
 from proto.ir_study.ir_c import lns
 from proto.ir_study.ir_c.coarsen import _reduction_partitions, coarsen
@@ -28,7 +29,8 @@ from proto.ir_study.ir_c.weights import program_weights
 
 def _inference_plan(space):
     cs, mesh = space.case, space.mesh
-    skeletons, base, _ = solve_pareto_skeletons(space)
+    skeletons, base, stats = solve_pareto_skeletons(space)
+    print("spatial", {k: stats[k] for k in ("pairs", "vars", "binaries", "rows", "nonzeros")}, flush=True)
     free = base["free"]["macro_program"]
     seeds = [free, base["default"]["macro_program"], *(s.macro_program for s in skeletons)]
     seeds.extend(lns._time_seeds(lns.Moves(space.cg, mesh), free))
@@ -65,17 +67,26 @@ def _check(path, cs, mesh):
                 raise ValueError(f"{w} is not evenly sharded: {sizes}")
     if sorted(i for node in s1["nodes"] for i in node["tasks"]) != list(range(len(plan.tasks))):
         raise ValueError("schedule does not partition the plan tasks")
+    if world > WORLD:
+        for node in s1["nodes"]:
+            for j in node["tasks"]:
+                task = plan.tasks[j]
+                if isinstance(task, Move) and task.src // WORLD != task.dst // WORLD and node["kind"] != "nccl":
+                    raise ValueError(f"cross-node move {j} requires NCCL")
     Replay(cs, plan)
     print("selected", "choice", dict(program.choice), "time", [f.op for f in program.families if timed(f.digits)])
 
 
 def _search(out, name, mesh):
     start = time.monotonic()
-    cs = case(name, "full")
+    cs = case(name, "full", mesh)
     ex = cs.g.extraction
     if ex is None:
         raise ValueError("expected an extracted e-graph")
     print("source", cs.model, BATCH[cs.model], CONFIGS[cs.model]["full"], mesh, "h100x8")
+    if Mesh(mesh).world > WORLD:
+        path = Path(profile.__file__)
+        print("offline RoCE proxy", WORLD, "ranks per host", hashlib.sha256(path.read_bytes()).hexdigest(), path)
     tables = Path(paths.table("h100", "leaf_measured")).parent
     for path in [Path(paths.machine_json("h100x8")), Path(paths.subgroup_table("h100x8")),
                  *sorted(tables.glob("*.jsonl"))]:
@@ -101,14 +112,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help="new output directory")
     parser.add_argument("--case", choices=("C4", "C6", "C7", "C8"), default="C8")
-    parser.add_argument("--mesh", choices=MESH_NAMES, default="8")
+    parser.add_argument("--mesh", choices=SEARCH_MESHES, default="8")
     parser.add_argument("--rotary", type=Path, help="native export for checked execution (required for C7/C8)")
     parser.add_argument("--search-only", action="store_true", help="stop after CPU replay and plan freeze")
     args = parser.parse_args()
+    mesh = SEARCH_MESHES[args.mesh]
+    if not args.search_only and Mesh(mesh).world > WORLD:
+        parser.error("multi-node meshes require --search-only")
     if not args.search_only and (args.rotary or args.case in ("C7", "C8")):
         if not args.rotary or not args.rotary.is_file():
             parser.error("execution requires an existing --rotary export")
-    mesh = MESH_NAMES[args.mesh]
     args.out.mkdir(parents=True)
     log = args.out / "search.log"
     print("search log", log, flush=True)

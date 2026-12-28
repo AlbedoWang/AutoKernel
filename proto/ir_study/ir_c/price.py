@@ -27,7 +27,7 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass
 
-from autokernel.mesh.ir import Mesh
+from autokernel.mesh.ir import Illegal, Mesh
 from proto.ir_study.common.builders import Builder, coverage, covers, make_box, project
 from proto.ir_study.common.cost import Blocks, _Run, _collectives, nbytes
 from proto.ir_study.common.plan import Box, Compute
@@ -81,7 +81,7 @@ class Pair:
     tail: dict
     latest: frozenset
     nccl: object = None         # the pair with its eligible move groups on their NCCL option (None: it has none); the
-                                # fields above are its all-CE realization (cost.py's CE-first rule; milp.MILP's yr)
+                                # fields above use local CE and mandatory cross-node collectives
 
 
 def optional_ops(case):
@@ -222,7 +222,14 @@ class Space:
         self.residents = {c: w for c, w in self.g.extraction.residents.items() if w in case.params}
         self.prod, self.need = self._classes()
         t0 = time.time()
-        self.pairs = {(t, i, j): self._price(t, i, j) for t in self.prod for i in self.prod[t] for j in self.need[t]}
+        self.pairs = {}
+        for t in self.prod:
+            for i in self.prod[t]:
+                for j in self.need[t]:
+                    try:
+                        self.pairs[t, i, j] = self._price(t, i, j)
+                    except Illegal:
+                        continue
         self.pair_seconds = time.time() - t0
         self.own = {(t, i): pr.own for (t, i, _), pr in self.pairs.items() if pr.own}     # chain producer classes
 
@@ -269,7 +276,7 @@ class Space:
         """the pair moves nothing, both ends are contraction-free options writing / reading values, slot for slot and
         device for device the consumer's block of t lies inside the producer's (S1 can join them per (device, slot))"""
         (pk, pn, pr), (ck, cn, cr) = self.prod[t][i][0], self.need[t][j][0]
-        if pk != "op" or ck != "op" or self.pairs[(t, i, j)].moves:
+        if pk != "op" or ck != "op" or (t, i, j) not in self.pairs or self.pairs[t, i, j].moves:
             return False
         p, c = self.options[pn][pr], self.options[cn][cr]
         if not (p.fusable and c.fusable) or i[1] is not None:
@@ -305,7 +312,7 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None, co
 
 
 def realizations(case, plan, blocks, read):
-    """Price both CE and the eligible collective realization on the same mini-plan."""
+    """Price the legal default and optional collective switches on the same mini-plan."""
     rep = _Run(case, plan, blocks, {}).report()
     out = read(rep)
     flip = {k: r for unit in _collectives(rep.groups).values() for k, r in unit.items()}

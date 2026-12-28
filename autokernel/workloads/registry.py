@@ -37,10 +37,9 @@ SEQ_AXIS = "s"                  # the name the layer builders give the sequence 
 def _layer(d, mesh, numerics_version):
     """the graph of one layer traced alone ("ends": {}) and its sequence-sharded inputs and outputs (a DeepSeek-V3
     decode step's: every output replicated, the inputs left to _ends_inputs)"""
-    from autokernel.mesh.ir import Layout, R, Unsupported, sharded
+    from autokernel.mesh.ir import Layout, S, Unsupported, replicated
     if d.get("L", 1) != 1:
         raise Unsupported("a layer traced alone: L 1")
-    (unit, _), = mesh
     if d["model"] == "llama_prefill":
         from autokernel.workloads import llama_torch
         g = llama_torch.build_layer(d.get("config"), d.get("batch"), mesh, numerics_version)
@@ -57,10 +56,13 @@ def _layer(d, mesh, numerics_version):
         decode = d["model"] == "deepseek_v3_decode"
         g = deepseek_torch.build_layer(d.get("config"), d.get("batch"), mesh, numerics_version, decode)
         if decode:
-            return g, ({}, {t: Layout(t, "mesh", ((unit, R),)) for t in g.outputs})
+            return g, ({}, {t: replicated(g, t) for t in g.outputs})
     else:
         raise Unsupported(f"{d['model']}: no layer traced alone")
-    io = [{t: sharded(g, t, unit, SEQ_AXIS) for t in ts if SEQ_AXIS in g.tensors[t].axes}
+    axis = g.axes[SEQ_AXIS]
+    shard = S(axis.parts[0] if axis.parts else SEQ_AXIS)
+    per_unit = tuple((u, shard) for u, _ in mesh)
+    io = [{t: Layout(t, "mesh", per_unit) for t in ts if SEQ_AXIS in g.tensors[t].axes}
           for ts in (g.inputs, g.outputs)]
     return g, io
 
@@ -72,21 +74,23 @@ def _ends_inputs(g, inl, mesh):
 
 
 def workload(d, *, numerics_version=None):
-    """d: {"kind": "torch", "model": one of MODELS, "mesh": [n] (or "world": n), "L", "batch", "ends", "config"};
+    """d: {"kind": "torch", "model": one of MODELS, "mesh": [n] (or "world": n), [a, b] for layers, "L", "batch", "ends", "config"};
     llama_train: {"flavor", "L", "seq"} (batch 1).  numerics_version None: the model's default"""
-    from autokernel.mesh.ir import Unsupported
+    from autokernel.mesh.ir import Unsupported, make_mesh
     if d.get("kind") != "torch" or d.get("model") not in MODELS:
         raise Unsupported(f"workload {d!r}: only models traced from their upstream code are supported: {MODELS}")
     dims = list(d.get("mesh") or [d.get("world", 2)])
-    if len(dims) != 1:
-        raise Unsupported("only one-dimensional meshes are supported")
-    mesh = (("u", int(dims[0])),)
+    if len(dims) not in (1, 2) or any(int(n) < 1 for n in dims):
+        raise Unsupported(f"expected one or two positive mesh dimensions, got {dims}")
+    mesh = make_mesh(tuple(map(int, dims))).dims
     if numerics_version is None:
         numerics_version = 2 if d["model"] in _LAYER_ONLY else 1
     ends = d.get("ends")
     if ends is not None and not (ends.get("head") or ends.get("tail")):
         g, (inl, outl) = _layer(d, mesh, numerics_version)
         return g, dict(input_layouts=_ends_inputs(g, inl, mesh), output_layouts=outl)
+    if len(dims) != 1:
+        raise Unsupported("two-dimensional meshes require a layer traced alone (ends {})")
     if d["model"] in _ONE_LAYER:
         raise Unsupported(f"{d['model']}: one layer traced alone only (ends {{}})")
     if d["model"] == "llama_train":

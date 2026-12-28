@@ -1,0 +1,141 @@
+--- a/native_four.py
++++ b/native_four.py
+@@ -21,41 +21,102 @@
+ with gzip.open("case.pkl.gz") as f:
+     cs=pickle.load(f)
+ values,names,export=_inputs(cs,"../c8-rotary.pt",4,dest)
+-if sys.argv[2]=="tt":
+-    from native_inputs import check_native
+-    check_native(cs,values,names)
+-elif sys.argv[2]=="ap":
+-    from ap_measure import run
+-    run(export,dest,_Check(cs,values),names,Path(sys.argv[3])/"placement.json")
+-else:
+-    p,s,record=load("winner.json")
+-    cs=replace(cs,params=tuple(w for w in cs.params if w in p.inputs))
+-    for layer in values:
+-        defined=DefinedValues(cs.g,layer,"cpu")
+-        layer.update({k:defined[k] for k in cs.params if k not in layer})
+-    check=_Check(cs,values)
+-    symm=Symm()
+-    ex=Stack(cs,p,s,Blocks(cs,*machine("h100x8")),rank,8)
+-    size=max(ex.L.size.values())
+-    _log("AK stack",size,len(values),len(cs.paired),record["name"])
+-    ex.build_stack(values,symm,[symm.tensor((size,),torch.uint8) for _ in values])
+-    for _ in range(3): ex.stack()
+-    check.check("ak","eager",ex.layer_outputs)
+-    ex.reset_stack(values)
+-    graph=capture(ex.stack)
+-    for _ in range(3): graph.replay()
+-    torch.cuda.synchronize()
+-    check.check("ak","graph",ex.layer_outputs)
+-    if symm.check_err(): raise ValueError("synchronization")
+-    _log("AK passed eager and captured")
+-    from autokernel.runtime import harness
+-    from proto.ir_study.h100_anchor.execute import _Timed
+-    samples=[]
+-    harness.time_graph(_Timed(graph,0),n_replays=8,trials=12,warm=3,samples=samples)
+-    _log("samples_ms",samples)
+-    from central import record
+-    record(ex,symm)
+-    check.check("ak","post",ex.layer_outputs)
+-    if symm.check_err(): raise ValueError("synchronization")
++import copy, json, math
++from autokernel.baselines.llama_tp import timed
++from autokernel.runtime import lib
++from autokernel.runtime.harness import agree
++from autokernel.runtime.symm import SymmPool
++
++dt = torch.bfloat16
++n = dist.get_world_size()
++fwd = copy.copy(cs.traced)
++fwd.ops = [op for op in fwd.ops if op.phase == "fwd"]
++w = values[-1]["layer_layer_mlp_down_proj_weight"]
++y = values[-1]["dX1"].reshape(-1, w.shape[0]).to("cuda", dt)
++x = values[0]["X0"].to("cuda", dt)
++saved = torch.empty((y.size(0), w.size(1)), device="cuda", dtype=dt)
++for i, layer in enumerate(values):
++    if rank == i:
++        out = lib._reference(fwd, dict(layer, X0=x), dt, "cuda", {"X1", "mul43"})
++        x = out["X1"].contiguous()
++        if i == len(values)-1:
++            saved.copy_(out["mul43"])
++        del out
++    dist.broadcast(x, i)
++dist.broadcast(saved, len(values)-1)
++w = w.chunk(n, dim=1)[rank].contiguous().to("cuda", dt)
++a = saved.chunk(n, dim=1)[rank].contiguous()
++dx_ref = y @ w
++dw_ref = y.T @ a
++dx, dw = torch.empty_like(dx_ref), torch.empty_like(dw_ref)
++pool = SymmPool(dist.group.WORLD.group_name, flag_words=0)
++home, peers = pool.tensor(y.chunk(n)[rank].shape, dt)
++home.copy_(y.chunk(n)[rank])
++buf = torch.empty_like(y)
++rows = buf.chunk(n)
++rows[rank].copy_(home)
++order = [rank ^ j for j in range(n)]
++moves = [(rows[j], peers[j]) for j in order[1:]]
++comm = torch.cuda.Stream()
++events = [torch.cuda.Event() for _ in moves]
++torch.cuda.synchronize()
++dist.barrier()
++def fetch():
++    comm.wait_stream(torch.cuda.current_stream())
++    with torch.cuda.stream(comm):
++        for (dst, src), event in zip(moves, events):
++            dst.copy_(src)
++            event.record()
++
++def copies():
++    fetch()
++    torch.cuda.current_stream().wait_stream(comm)
++
++xs = [(j, rows[r], w, dx.chunk(n)[r], False) for j, r in enumerate(order)]
++ws = [(j, rows[r].T, a.chunk(n)[r], dw, j > 0) for j, r in enumerate(order)]
++xfull = [(n-1, buf, w, dx, False)]
++wfull = [(n-1, buf.T, a, dw, False)]
++variants = dict(whole=xfull+wfull, dx_only=xs+wfull, both_grouped=xs+ws,
++                both_interleaved=[task for pair in zip(xs,ws) for task in pair])
++
++def run():
++    if transfer:
++        fetch()
++    cur = torch.cuda.current_stream()
++    for j, lhs, rhs, dst, add in tasks:
++        if transfer and j:
++            cur.wait_event(events[j-1])
++        if add:
++            torch.addmm(dst, lhs, rhs, out=dst)
++        else:
++            torch.mm(lhs, rhs, out=dst)
++    if transfer:
++        cur.wait_stream(comm)
++
++def error(actual, ref):
++    return agree(((actual.float()-ref.float()).norm()/ref.float().norm()).item())
++
++ms, raw = timed(copies)
++_log(json.dumps(dict(arm="copies", ms=ms, raw=raw, bytes=sum(d.numel()*d.element_size() for d,s in moves))))
++for transfer in (False, True):
++    for name, tasks in variants.items():
++        if transfer:
++            for dst, _ in moves:
++                dst.fill_(float("nan"))
++        else:
++            buf.copy_(y)
++        dx.fill_(float("nan"))
++        dw.fill_(float("nan"))
++        run()
++        mismatch = agree((buf != y).any().item())
++        err = [error(dx,dx_ref), error(dw,dw_ref)]
++        if mismatch or not all(map(math.isfinite, err)):
++            raise ValueError((name, mismatch, err))
++        ms, raw = timed(run)
++        post = [error(dx,dx_ref), error(dw,dw_ref)]
++        if not all(map(math.isfinite, post)):
++            raise ValueError((name, post))
++        _log(json.dumps(dict(layer=3, arm=name, copy=transfer, ms=ms, raw=raw, shape=list(y.shape),
++                             outputs=[list(dx.shape),list(dw.shape)], input_error=mismatch, relL2=err, replay_relL2=post)))
+ dist.barrier()
+ dist.destroy_process_group()

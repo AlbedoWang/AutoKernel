@@ -1,0 +1,49 @@
+--- a/trainstep.py
++++ b/trainstep.py
+@@ -170,10 +170,13 @@
+     adam=Adam(items)
+     prior={}
+     # Inspect only in the validation process. The graph and timers contain no readback.
+-    ex = read.__self__
+-    out = ex.exterior
+-    places = [ex.plan.inputs[w] for _ in ex.arenas for w in ex.case.paired.values()]
+-    places.extend(out.plan.inputs[w] for w in out.pairing.values())
++    if label == "ak":
++        ex = read.__self__
++        out = ex.exterior
++        places = [ex.plan.inputs[w] for _ in ex.arenas for w in ex.case.paired.values()]
++        places.extend(out.plan.inputs[w] for w in out.pairing.values())
++    elif label != "ap" or read is not None:
++        raise ValueError(label)
+ 
+     def check_copies():
+         count = 0
+@@ -205,11 +208,13 @@
+         feed(i)
+         if i:
+             loss=body()
+-        check_inputs(i+1)
++        if label == "ak":
++            check_inputs(i+1)
+         snapshot(label,'eager',i+1,loss,adam,read)
+         adam.update()
+         adam.verify(i+1,prior)
+-        check_copies()
++        if label == "ak":
++            check_copies()
+         if symm.check_err():
+             raise ValueError('synchronization')
+     prior.clear()
+@@ -231,8 +236,10 @@
+         torch.cuda.synchronize()
+         if symm.check_err():
+             raise ValueError('synchronization')
+-        check_inputs(i+1)
++        if label == "ak":
++            check_inputs(i+1)
+         snapshot(label,'graph',i+1,result,adam,read)
+         adam.verify(i+1,prior)
+-        check_copies()
++        if label == "ak":
++            check_copies()
+     _log("PASS stateful",label)

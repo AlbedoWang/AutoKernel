@@ -6,7 +6,8 @@ import time
 from pathlib import Path
 
 from autokernel.workloads.llama_torch import LAYERS
-from proto.ir_study.h100_anchor.e2e import (case, MESH_NAMES, CONFIGS, BATCH, load,
+from proto.ir_study.common.cases import MESH_NAMES
+from proto.ir_study.h100_anchor.e2e import (case, CONFIGS, BATCH, load,
     coarsen, SpatialSpace, plans, _check, paths)
 
 def search():

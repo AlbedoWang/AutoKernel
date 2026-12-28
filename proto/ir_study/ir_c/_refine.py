@@ -29,9 +29,9 @@ def _replicas(space, program):
 def _trial(space, parent, program, proposed, layers, boundary):
     try:
         plan = lower(space.case, space.mesh, proposed)
+        base = cost._Run(space.case, plan, space.blocks)
     except Illegal:
         return None
-    base = cost._Run(space.case, plan, space.blocks)
     if space.case.paired and space.blocks.fallback:
         raise ValueError(("unpriced library call", space.blocks.fallback))
     # An independent transfer can use a gap in the preceding layer. Its best engine can differ

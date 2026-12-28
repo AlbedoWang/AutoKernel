@@ -3,7 +3,7 @@ priced plan from S1's blame walk (op level; MacroOps through cg.op_to_macro), th
 beam search (search_stage2, its docstring); development seeds (random_macro_program) until Stage 1 provides them.
 
 S1Pool(case_name, mesh, processes=16, size="full").evaluate(programs, params) -> [Result], one per program, in order:
-  workers   `processes` worker processes, each with its own case (common/cases.case(name, size)), h100x8 machine and
+  workers   `processes` worker processes, each with its own case (common/cases.case(name, size, mesh)), h100x8 machine and
             tables (price/machine.load) and common/cost.Blocks (its memo kept across calls); forked, so a trace or table
             the parent already loaded (cases._layer's, machine.load's caches) is inherited, not rebuilt
   per plan  the program with its params replaced by the given weight starts (ir.Program.params), lowered (lower.lower)
@@ -101,7 +101,7 @@ def signature_hash(cs, plan):
 
 
 def _init(case_name, mesh, size):
-    cs = case(case_name, size)
+    cs = case(case_name, size, mesh)
     m, tab = load("h100x8")
     _ENV.update(cs=cs, mesh=mesh, m=m, tab=tab, blocks=Blocks(cs, m, tab))
 
@@ -719,7 +719,7 @@ def t4(cs, mesh, prog):
     such) and executed by common/check"""
     from proto.ir_study.common.check import check
     from proto.ir_study.ir_c.search import translate
-    small = case(cs.name, "small")
+    small = case(cs.name, "small", mesh)
     try:
         ps = translate(prog, cs, small)
         for f in ps.families:

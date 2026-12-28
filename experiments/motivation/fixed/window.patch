@@ -1,0 +1,131 @@
+--- a/autokernel/baselines/llama_tp.py
++++ b/autokernel/baselines/llama_tp.py
+@@ -20,6 +20,7 @@
+ the framework-native-kernels baseline strength (Mirage's end-to-end baseline), same plan, weights and CUDA graph."""
+ import argparse
+ import json
++import math
+ import os
+ import time
+ from types import SimpleNamespace
+@@ -268,6 +269,74 @@
+     return step
+ 
+ 
++def projection_window(label, x, w, widths, rank, n):
++    """Compare fixed orders of the same rank-local projection work on the actual layer input."""
++    from autokernel.runtime.harness import agree
++    from autokernel.runtime.symm import SymmPool
++
++    buf = torch.empty_like(x)
++    rows = buf.chunk(n)
++    home, peers = SymmPool(dist.group.WORLD.group_name, flag_words=0).tensor(rows[rank].shape, x.dtype)
++    home.copy_(x.chunk(n)[rank])
++    torch.cuda.synchronize()
++    dist.barrier()
++    order = [(rank + j) % n for j in range(n)]
++    comm = torch.cuda.Stream()
++    ready = [torch.cuda.Event() for _ in order]
++    ref = x @ w
++    out = torch.empty_like(ref)
++    arms = ['whole', 'tiled', 'separate', 'contiguous', 'interleaved']
++    cases = [(copy, arm) for copy in (False, True) for arm in arms] + [(True, 'copies')]
++
++    def run():
++        cur = torch.cuda.current_stream()
++        if copy:
++            comm.wait_stream(cur)
++            with torch.cuda.stream(comm):
++                for j in order[1:]:
++                    rows[j].copy_(peers[j])
++                    ready[j].record()
++        for j, k in work:
++            if copy and j != rank:
++                cur.wait_event(ready[order[-1] if j is None else j])
++            token_slice = slice(None) if j is None else slice(j * size, (j + 1) * size)
++            torch.mm(buf[token_slice], weights[k], out=outputs[k][token_slice])
++        if copy:
++            cur.wait_stream(comm)
++
++    size = rows[rank].shape[0]
++    for block, schedule in enumerate((cases, cases[::-1])):
++        for copy, arm in schedule:
++            grouped = arm in ('whole', 'tiled')
++            weights = (w,) if grouped else w.split(widths, dim=1)
++            outputs = (out,) if grouped else out.split(widths, dim=1)
++            blocks = order if arm in ('tiled', 'contiguous', 'interleaved') else [None]
++            work = [(j, k) for k in range(len(weights)) for j in blocks]
++            if arm == 'interleaved':
++                work = [(j, k) for j in blocks for k in range(len(weights))]
++            if arm == 'copies':
++                work = []
++            if copy:
++                buf.fill_(float('nan'))
++                rows[rank].copy_(home)
++            else:
++                buf.copy_(x)
++            out.fill_(float('nan'))
++            run()
++            input_error = agree((buf != x).any().item())
++            err = agree(((out.float() - ref.float()).norm() / ref.float().norm()).item()) if work else 0.
++            if input_error or not math.isfinite(err):
++                raise RuntimeError((label, arm, input_error, err))
++            ms, raw = timed(run)
++            replay_err = agree(((out.float() - ref.float()).norm() / ref.float().norm()).item()) if work else 0.
++            if rank == 0:
++                print(json.dumps(dict(layer=0, projection=label, shape=list(x.shape), widths=widths,
++                                      block=block, copy=copy, arm=arm, ms=ms, raw=raw,
++                                      relL2=err, replay_relL2=replay_err, input_error=input_error)), flush=True)
++    torch.cuda.synchronize()
++    dist.barrier()
++
++
+ def make_prefill(cfg, M, n, rank, B, S, K):
+     E, Hq, Hkv, D = cfg["E"], cfg["Hq"], cfg["Hkv"], cfg["D"]
+     hq, hk = Hq // n, Hkv // n
+@@ -282,12 +351,16 @@
+         res = h
+         x = K.rmsnorm(h, M.layers[0]["g1"])
+         for l, Lw in enumerate(M.layers):
++            if l == 0:
++                projection_window("QKV", x, Lw["wqkv"], [hq * D, hk * D, hk * D], rank, n)
+             qkv = K.mm(x, Lw["wqkv"])
+             q, k, v = qkv.split([hq * D, hk * D, hk * D], -1)
+             q, k = rope(q.reshape(T, hq, D), posv, D), rope(k.reshape(T, hk, D), posv, D)
+             o = K.prefill_attn(q.view(B, S, hq, D), k.view(B, S, hk, D), v.reshape(B, S, hk, D))
+             y = K.ar(K.mm(o.reshape(T, hq * D), Lw["wo"]))
+             x = K.add_rmsnorm(y, res, Lw["g2"])
++            if l == 0:
++                projection_window("GateUp", x, Lw["w13"], [cfg["Fd"] // n] * 2, rank, n)
+             z = K.ar(K.mm(K.silu_mul(K.mm(x, Lw["w13"])), Lw["w2"]))
+             x = K.add_rmsnorm(z, res, M.layers[l + 1]["g1"] if l + 1 < len(M.layers) else M.gf)
+         return K.mm(x, M.lm)                                                   # [T, V/n]
+@@ -383,27 +456,7 @@
+                            for Lw in M.layers])
+         with torch.no_grad():
+             out = step(tokens).float().clone()
+-        if args.check:                    # the same step, plain torch kernels, same weights and initial cache
+-            if snap is not None:
+-                rows, saved = snap
+-                for Lw, (kc, vc) in zip(M.layers, saved):
+-                    Lw["kc"].view(-1, kc.shape[1], kc.shape[2]).index_copy_(0, rows, kc)
+-                    Lw["vc"].view(-1, vc.shape[1], vc.shape[2]).index_copy_(0, rows, vc)
+-                del snap, saved
+-            P = Plain(AllReduce("nccl", n))
+-            ref_step = (make_decode(cfg, args.plan, M, n, rank, args.batch, args.ctx, P, None) if args.mode == "decode"
+-                        else make_prefill(cfg, M, n, rank, args.batch, args.seq, P))
+-            with torch.no_grad():
+-                ref = ref_step(tokens).float()
+-            e = torch.tensor([float((out - ref).norm() / ref.norm().clamp_min(1e-12))], device="cuda", dtype=torch.float64)
+-            dist.all_reduce(e, op=dist.ReduceOp.MAX)
+-            rec["relL2_vs_plain"] = e.item()
+-            del ref
+-        torch.cuda.reset_peak_memory_stats()
+-        ms, raw = timed(lambda: step(tokens))
+-        rec.update(status="OK", ms=ms, raw=raw, finite=bool(torch.isfinite(out).all().item()),
+-                   param_GB=M.param_bytes() / 2 ** 30, peak_GB=torch.cuda.max_memory_allocated() / 2 ** 30,
+-                   setup_s=time.time() - t0)
++        rec.update(status="OK", finite=bool(torch.isfinite(out).all().item()))
+     except Exception as ex:  # noqa: BLE001 (an infeasible configuration is a row)
+         rec.update(status="ERR", error=f"{type(ex).__name__}: {str(ex)[:300]}", setup_s=time.time() - t0)
+         if rank == 0:

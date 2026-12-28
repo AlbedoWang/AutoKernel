@@ -1,0 +1,118 @@
+--- a/native_inputs.py
++++ b/native_inputs.py
+@@ -76,4 +76,5 @@
+         self.values = values
+         self.i = dist.get_rank()
++        self.world = dist.get_world_size()
+         self.fwd, self.joint = copy.copy(g), copy.copy(g)
+         self.fwd.ops = [o for o in g.ops if o.phase == "fwd"]
+@@ -88,14 +89,14 @@
+             dy = values[0]["dX1"].to("cuda", dt)
+             for j, layer in enumerate(values):
+-                if self.i == j % 2:
++                if self.i == j % self.world:
+                     xs[j] = x.cpu()
+                     result = lib._reference(self.fwd, dict(layer, X0=x), dt, "cuda", {"X1"})
+                     x = result.pop("X1").contiguous()
+-                dist.broadcast(x, j % 2)
++                dist.broadcast(x, j % self.world)
+             for j in reversed(range(len(values))):
+-                if self.i == j % 2:
++                if self.i == j % self.world:
+                     self.stacks[j,dt] = self.reference(j, xs[j], dy, dt)
+                     dy = self.stacks[j,dt]["dX0"].cuda()
+-                dist.broadcast(dy, j % 2)
++                dist.broadcast(dy, j % self.world)
+             _log("continuous reference ready", dt, torch.cuda.max_memory_allocated())
+
+@@ -109,5 +110,5 @@
+         for i in range(len(self.values)):
+             result = read(i)
+-            if i % 2 != self.i:
++            if i % self.world != self.i:
+                 del result
+                 continue
+--- a/four_inputs.py
++++ b/four_inputs.py
+@@ -31,6 +31,6 @@
+     layers = []
+     # Generate each resident state once per batch. All ranks on this host mmap the same immutable inputs.
+-    rank = dist.get_rank()
+-    for rank in range(dist.get_rank(),count,2):
++    authors = range(int(os.environ["LOCAL_RANK"]), count, int(os.environ["LOCAL_WORLD_SIZE"]))
++    for rank in authors:
+         vals = harness.seeded_values(g, seed=rank)
+         if any(name.endswith(".lora_a.weight") for name in names.values()):
+@@ -73,5 +73,5 @@
+         _log("sha256", seed, digests)
+     dist.barrier()
+-    for rank in range(dist.get_rank(),count,2):
++    for rank in authors:
+         (directory / f"input{rank}.pt").unlink()
+     first = layers[0]
+--- a/ap_measure.py
++++ b/ap_measure.py
+@@ -38,7 +38,7 @@
+         return x
+
+-def run(export,dest,check,names,frozen):
+-    rank=dist.get_rank()
+-    mesh=dist.device_mesh.init_device_mesh("cuda",(2,),mesh_dim_names=("u",))
++def run(export,dest,check,names):
++    rank, world = dist.get_rank(), dist.get_world_size()
++    mesh=dist.device_mesh.init_device_mesh("cuda",(world,),mesh_dim_names=("u",))
+     lora=any(k.endswith(".lora_a.weight") for k in export["layers"][0])
+     with torch.device("meta"):
+@@ -58,14 +58,10 @@
+         ap.add_input_constraints([(Shard(1),)]*3)
+         ap.add_output_constraints([(Shard(1),)])
+-        if dest.name=="ap-A":
+-            placement=ap.optimize_placement(verbose=True)
+-            if not rank:
+-                ap.sharding_optimizer.save_placements(str(dest/"placement.json"))
+-                sol=ap.sharding_optimizer.get_json()
+-                (dest/"solve.json").write_text(json.dumps(sol,default=str))
+-                _log("AP solution",sol["summary"])
+-        else:
+-            placement=ap.sharding_optimizer.load_placements(str(frozen))
+-            _log("AP restored",frozen,len(placement))
++        placement=ap.optimize_placement(verbose=True)
++        if not rank:
++            ap.sharding_optimizer.save_placements(str(dest/"placement.json"))
++            sol=ap.sharding_optimizer.get_json()
++            (dest/"solve.json").write_text(json.dumps(sol,default=str))
++            _log("AP solution",sol["summary"])
+         pm=ap.apply_placement(placement)
+         if not rank:
+@@ -83,14 +79,14 @@
+         v.copy_(value)
+         assert torch.equal(v,value.cuda())
+-    layouts=[None]*2
++    layouts=[None]*world
+     dist.all_gather_object(layouts,layout)
+     if not rank:
+         (dest/"layout.json").write_text(json.dumps(layouts))
+     for k,p in pm.named_parameters():
+-        if p.ndim>=2 and (p.to_local().numel()*2!=p.numel() or len({item[k][2] for item in layouts})!=2):
++        if p.ndim>=2 and (p.to_local().numel()*world!=p.numel() or len({item[k][2] for item in layouts})!=world):
+             raise ValueError(("persistent matrix layout",k,layout[k]))
+     compiled=torch.compile(pm,backend=autoparallel_backend(enable_ac=False))
+     def shard(t):
+-        return t.chunk(2,1)[rank].contiguous().cuda()
++        return t.chunk(world,1)[rank].contiguous().cuda()
+     x,cos,sin=map(shard,args)
+     x.requires_grad_(True)
+@@ -112,5 +108,5 @@
+         errors={}
+         def compare(index,k,value):
+-            if index%2!=rank:
++            if index%world!=rank:
+                 return
+             v=value.detach().contiguous().view(-1)
+@@ -133,5 +129,5 @@
+                 assert p.grad.placements==p.placements
+                 compare(i,k,p.grad.full_tensor())
+-        rows=[None]*2
++        rows=[None]*world
+         dist.all_gather_object(rows,errors)
+         _log("AP continuous, replay",stage,json.dumps(rows[:4]))

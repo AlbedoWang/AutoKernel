@@ -140,7 +140,10 @@ def _work(task):
     cg, mesh, blocks = _W["cg"], _W["mesh"], _W["blocks"]
     key, t, producer, readers, placement, contract = task
     seen = sum(blocks.fallback.values())
-    pr = compact(pair(cg.case, mesh, t, blocks, producer, readers, placement, contract))
+    try:
+        pr = compact(pair(cg.case, mesh, t, blocks, producer, readers, placement, contract))
+    except Illegal:
+        pr = None
     return key, pr, sum(blocks.fallback.values()) - seen
 
 
@@ -170,7 +173,9 @@ class SpatialSpace:
                 res = pool.map(_work, tasks, chunksize=max(1, len(tasks) // (procs * 8)))
         else:
             res = [_work(x) for x in tasks]
-        self.pairs = {k: pr for k, pr, _ in res}
+        self.pairs = {k: pr for k, pr, _ in res if pr is not None}
+        if len(self.pairs) < len(res):
+            print("excluded illegal transfers", len(res) - len(self.pairs), "of", len(res), flush=True)
         self.fallback = sum(f for _, _, f in res) + sum(self.blocks.fallback.values())
         self.option_fallback = sum(self.blocks.fallback.values()) - seen
         self.pair_seconds = time.time() - t0

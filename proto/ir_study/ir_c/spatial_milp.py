@@ -257,8 +257,8 @@ class SpatialMILP(MILP):
 
     def shared_view(self, t, c, j):
         """c's view of need class j of class t is the y several readers use (`_view_is_y`)"""
-        i = next(iter(self.space.prod[t]))
-        return len({u[1] for u in self.space.need[t][j]}) > 1 and self.w[t, c, i, j] is self.y[t, i, j]
+        readers = {u[1] for u in self.space.need[t][j]}
+        return len(readers) > 1 and self._view_is_y(t, j, readers)
 
     def _pair_rows(self, S):
         """the transfers' product rows: a used reader MacroOp c sees exactly one need key of class t (its option's),

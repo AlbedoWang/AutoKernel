@@ -45,14 +45,14 @@ Moves
                     all-gather of them covers the group (receivers may need a subset: a causal gather), message n x the
                     box, re-pack unless the boxes are consecutive rank blocks of the tensor's leading axis
                     (transfer.py:149-157)
-    copy engine     always: per move its copies in the tensor's dense storage layout (ce_copies: the innermost
+    copy engine     node-local: per move its copies in the tensor's dense storage layout (ce_copies: the innermost
                     contiguous run as the row, nested axes merged, one 2-D copy per index of the others), each priced
                     by tables/<host>/peer_ce_2d.jsonl (ce_time; row width x bytes, measured as the harness's copies),
                     else peer_ce.time(b, bidir=True); a receiver's sum
-  NCCL collectives use transfer.mover_time (subgroup tables for n < 8). Compare executable realizations by
+  NCCL uses local subgroup tables or the remote group profile. Compare executable realizations by
   whole-program replay. Only sum collectives absorb receiver folds. Equivalent NCCL realizations with identical
   dependencies, queue and outputs are dominated by the cheapest one.
-  price(realized=) prices named groups in a given realization instead (an executed plan's; the others on CE).
+  price(realized=) prices named groups in a given realization instead (an executed plan's; the others on their legal defaults).
 Kernels
   tasks of one device with one kernel id are one launch.  Several: contraction-free computes of distinct ops only (no
   carried state: carry is off), priced as the sum of their prices minus IR-0's fusion savings along flow edges
@@ -81,7 +81,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from functools import partial
 
-from autokernel.mesh.ir import BLOCK, Mesh, Tiling, bytes_local, layout_of, local_size, merge_label_of
+from autokernel.mesh.ir import BLOCK, Illegal, Mesh, Tiling, bytes_local, layout_of, local_size, merge_label_of
 from autokernel.mesh.partial import partial_contract
 from autokernel.price.hw import _loglog
 from autokernel.price.leaf import (_victim, _attention_bwd_passes, _attention_output_copies, _attention_output_copy,
@@ -89,8 +89,6 @@ from autokernel.price.leaf import (_victim, _attention_bwd_passes, _attention_ou
                                    op_time)
 from autokernel.price.leaf_tables import stream_time
 from autokernel.price.serial import visible_pairs
-from autokernel.price.steps import piece_time
-from autokernel.price.transfer import NCCL_OF, mover_time
 from autokernel.runtime.dispatch import _attention_interval_pieces, _window_pieces, attention_roles, capable_impls, dispatch, library_op
 from autokernel.tools.check_ops import sliced_graph
 from proto.ir_study.common.builders import (_causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box,
@@ -98,6 +96,7 @@ from proto.ir_study.common.builders import (_causal_square, cov_boxes, coverage,
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute, Merge, Move
 from proto.ir_study.common.signature import CONTRACTING
+from proto.ir_study.common.topology import collective_time, remote
 
 REDUCING = ("nccl:reduce-scatter", "nccl:all-reduce")
 
@@ -574,11 +573,13 @@ def _group(g, mesh, m, moves, idx, size, summed, move_time):
     rank = lambda d: mesh.index_in(d, dims)                     # noqa: E731
     sent, pair = defaultdict(list), defaultdict(list)
     ce, move_s = defaultdict(float), {}
+    local = not remote(members)
     for i, mv in zip(idx, moves):
         sent[mv.src].append(mv.box)
         pair[(mv.src, mv.dst)].append(mv.box)
-        move_s[i] = move_time(mv)
-        ce[mv.dst] += move_s[i]
+        if local:
+            move_s[i] = move_time(mv)
+            ce[mv.dst] += move_s[i]
     pair_bytes = {k: sum(size(b) for b in v) for k, v in pair.items()}
     srcs, dsts = Counter(s for s, _ in pair), Counter(d for _, d in pair)
     def stream(traffic):
@@ -588,38 +589,42 @@ def _group(g, mesh, m, moves, idx, size, summed, move_time):
     single = all(len(bs) == 1 for bs in pair.values())
     if not partials and single and n > 1 and all(srcs[d] == 1 and dsts[d] == 1 for d in members):
         block = max(pair_bytes.values())
-        nccl["rotation"] = piece_time(m, "nccl", block, n) + stream(2 * block)
+        nccl["rotation"] = collective_time(m, "rotation", block, members) + stream(2 * block)
     complete = len(pair) == n * (n - 1)
     uniform = single and complete and len(set(pair_bytes.values())) == 1
     if not partials and uniform:
         # Executor.all_to_all concatenates nonlocal sends and writes one slice per source.
         block = next(iter(pair_bytes.values()))
         pack = stream(2 * (n - 1) * block) if n > 2 else 0.
-        nccl["all-to-all"] = mover_time(m, NCCL_OF["all_to_all"], block * n, n) + pack + (n - 1) * stream(2 * block)
+        nccl["all-to-all"] = collective_time(m, "all_to_all", block * n, members) + pack + (n - 1) * stream(2 * block)
     if partials and summed and uniform and all(len({mv.coverage for mv in moves if mv.src == d}) == 1 for d in members):
         box = {d: union_box(g, [b for s in members if s != d for b in pair[(s, d)]]) for d in members}
         if all(box[d] is not None and covers(g, pair[(s, d)], box[d]) for d in members for s in members if s != d):
             if len(set(box.values())) == 1:
-                nccl["all-reduce"] = mover_time(m, NCCL_OF["all_reduce"], size(box[members[0]]), n)
+                nccl["all-reduce"] = collective_time(m, "all_reduce", size(box[members[0]]), members)
             elif all(intersect(g, box[d], box[e]) is None for d in members for e in members if d < e):
                 # The packed input has a zero local slot. One final add combines the reduced peers with it.
                 block = next(iter(pair_bytes.values()))
-                nccl["reduce-scatter"] = (mover_time(m, NCCL_OF["reduce_scatter"], block * n, n)
+                nccl["reduce-scatter"] = (collective_time(m, "reduce_scatter", block * n, members)
                                           + stream(block) + (n - 1) * stream(2 * block) + stream(3 * block))
     piece = {s: union_box(g, bs) for s, bs in sent.items()}
     if not partials and len(piece) > 1 and all(p is not None for p in piece.values()) \
             and len({size(p) for p in piece.values()}) == 1 \
             and all(intersect(g, piece[s], piece[r]) is None for s in piece for r in piece if s < r):
         held = n * size(next(iter(piece.values())))
-        nccl["all-gather"] = mover_time(m, NCCL_OF["all_gather"], held, n) + (
+        nccl["all-gather"] = collective_time(m, "all_gather", held, members) + (
             0.0 if _rank_blocks(g, t, [piece[s] for s in sorted(piece, key=rank)])
             else stream_time(m, 2 * held) + launch)
     exact = complete and all(len({tuple(pair[(s, d)]) for d in members if d != s}) == 1 for s in members)
     kinds = ("rotation", "reduce-scatter", "all-reduce") + \
         (("all-gather", "all-to-all") if exact else ("all-to-all", "all-gather"))
     kind = next((k for k in kinds if k in nccl), "p2p")
-    options = {"ce": max(ce.values()), **{f"nccl:{k}": v for k, v in nccl.items()}}
-    return Group(t, step, list(idx), members, n, kind, options, dict(ce), "ce", move_s)
+    options = {"ce": max(ce.values())} if local else {}
+    options.update((f"nccl:{k}", v) for k, v in nccl.items())
+    if not options:
+        raise Illegal(f"{t} step {step}: no collective for cross-node moves on {members}")
+    chosen = "ce" if local else min(options, key=options.get)
+    return Group(t, step, list(idx), members, n, kind, options, dict(ce), chosen, move_s)
 
 
 # ----------------------------------------------------------------------------------------------- the plan
@@ -762,6 +767,8 @@ class _Run:
                 for engine, d in node.res:
                     events[d].extend(((node.start, 1, engine, k), (node.finish, 0, engine, k)))
         extra, wire, traffic, classes = Counter(), {}, {}, {}
+        offnode = {i for i, node in enumerate(self.nodes)
+                   if node.kind == "nccl" and remote(tuple(d for _, d in node.res))}
         for queue in events.values():
             active, delay, prev = {}, Counter(), 0.
             for at, start, engine, k in sorted(queue):
@@ -781,17 +788,19 @@ class _Run:
                                           if n.kind == "compute" else "hbm_528")
                         else:
                             size = self._wire(n)
-                            wire[i] = min(1., size / (link * n.dur))
+                            wire[i] = 0. if i in offnode else min(1., size / (link * n.dur))
                             if e == "nccl":
                                 size *= 2
                         traffic[i] = min(1., size / (hbm * n.dur))
                     load = sum(traffic[i] for i in active.values())
                     for e, i in active.items():
                         pressure = max(1., load)
-                        if e != "compute":
+                        if e != "compute" and comm not in offnode:
                             peer = max((wire[j] for q, j in active.items() if q.startswith("copy")), default=0.)
                             pressure = max(pressure, wire[comm] + (peer if e == "nccl" else wire[i]))
-                        if comp is not None and e in ("compute", "nccl") and self.nodes[comm].name.startswith("nccl:all-gather "):
+                        # The measured peer-link and directional AG factors are local. HBM is shared in both cases.
+                        if (comm not in offnode and comp is not None and e in ("compute", "nccl")
+                                and self.nodes[comm].name.startswith("nccl:all-gather ")):
                             pair = classes[comp], "nccl_ag"
                             gamma = m.gamma(*(pair if e == "compute" else pair[::-1]))
                             pressure = max(pressure, 1 + (gamma - 1) * wire[comm])
@@ -875,7 +884,7 @@ class _Run:
             self.add(f"{grp.chosen} {t}", "nccl", [(engine, d) for d in grp.members], (step, comp[0]), comp)
 
     def _finish(self, choices, serial):
-        """Contract a CE replay for one trial. Only queue membership and absorbed folds change.
+        """Contract the baseline replay for one trial. Only queue membership and absorbed folds change.
         Keep the data edges separate from the queue endpoints, which depend on the realization."""
         trial = copy.copy(self)
         trial.realized, trial.serial = choices, serial
@@ -932,7 +941,8 @@ class _Run:
         for group in self.groups:
             if "nccl:reduce-scatter" in group.options and self._direct_scatter(group):
                 size = nbytes(g, group.tensor, self.tasks[group.moves[0]].box) * group.n
-                group.options["nccl:reduce-scatter"] = mover_time(self.blocks.m, NCCL_OF["reduce_scatter"], size, group.n)
+                group.options["nccl:reduce-scatter"] = collective_time(
+                    self.blocks.m, "reduce_scatter", size, group.members)
         del self._partials, self._sums
 
     def _direct_scatter(self, group):
@@ -1153,9 +1163,11 @@ def price(case, plan, m, tab, blocks=None, realized=None) -> Report:
 
 
 def _collectives(groups):
-    """Keep one decision per tensor and collective kind. CE is always available."""
+    """Group optional local CE-to-NCCL switches. Remote groups already use a collective."""
     units = defaultdict(dict)
     for grp in groups:
+        if "ce" not in grp.options:
+            continue
         options = [r for r in grp.options if r != "ce"]
         if options:
             best = min(options, key=grp.options.get)
@@ -1207,7 +1219,7 @@ def reducing_units(groups):
     out = defaultdict(dict)
     for grp in groups:
         for r in REDUCING:
-            if r in grp.options:
+            if "ce" in grp.options and r in grp.options:
                 out[grp.tensor][tuple(sorted(grp.moves))] = r
                 break
     return dict(out)

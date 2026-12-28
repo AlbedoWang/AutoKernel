@@ -1,0 +1,159 @@
+--- a/autokernel/baselines/llama_tp.py
++++ b/autokernel/baselines/llama_tp.py
+@@ -20,6 +20,7 @@
+ the framework-native-kernels baseline strength (Mirage's end-to-end baseline), same plan, weights and CUDA graph."""
+ import argparse
+ import json
++import math
+ import os
+ import time
+ from types import SimpleNamespace
+@@ -268,6 +269,104 @@
+     return step
+ 
+ 
++def window(x, layer, widths, rank, n, middle, down, residual, K):
++    from autokernel.runtime.harness import agree
++    from autokernel.runtime.symm import SymmPool
++    pool = SymmPool(dist.group.WORLD.group_name, flag_words=0)
++    w = layer["wqkv"]
++    groups = [dist.new_group(list(range(j, n, 2))) for j in range(2)]
++    group = groups[rank % 2]
++    g, pos = n // 2, rank // 2
++    a = x.chunk(g)[pos]
++    home, peers = pool.tensor(w.T.shape, w.dtype)
++    home.copy_(w.T)
++    gathered = torch.empty((g * w.size(1), w.size(0)), dtype=w.dtype, device=w.device)
++    dist.all_gather_into_tensor(gathered, home, group=group)
++    pieces = gathered.view(g, *home.shape).split(widths, dim=1)
++    expected = torch.cat([p.flatten(0, 1) for p in pieces])
++    buf = torch.empty_like(expected)
++    ref = a @ expected.T
++    out = torch.empty_like(ref)
++    moves, local, by_projection, by_piece = [], [], [], []
++    offset = 0
++    for width in widths:
++        target = buf.narrow(0, offset * g, width * g)
++        result = out.narrow(1, offset * g, width * g)
++        for i in range(g):
++            slot = (pos + i) % g
++            owner = slot * 2 + rank % 2
++            src = (home if i == 0 else peers[owner]).narrow(0, offset, width)
++            dst = target.narrow(0, slot * width, width)
++            (local if i == 0 else moves).append((dst, src))
++            by_piece.append((len(moves) if i else 0, dst.T, result.narrow(1, slot * width, width)))
++        by_projection.append((len(moves), target.T, result))
++        offset += width
++    alternatives = dict(fused=[(len(moves), buf.T, out)], separate=by_projection, tiled=by_piece)
++    comm = torch.cuda.Stream()
++    events = [torch.cuda.Event() for _ in moves]
++    torch.cuda.synchronize()
++    dist.barrier()
++
++    def prefix():
++        z = K.ar(K.mm(middle, down))
++        return K.rmsnorm(z + residual, layer["g1"]).chunk(g)[pos]
++
++    def fetch():
++        comm.wait_stream(torch.cuda.current_stream())
++        with torch.cuda.stream(comm):
++            for (dst, src), event in zip(moves, events):
++                dst.copy_(src)
++                event.record()
++
++    def run():
++        if mode == "early":
++            fetch()
++        lhs = prefix() if mode in ("early", "late") else a
++        if mode in ("late", "transfer"):
++            fetch()
++        cur = torch.cuda.current_stream()
++        for count, rhs, dst in work:
++            if count and mode != "ready":
++                cur.wait_event(events[count - 1])
++            torch.mm(lhs, rhs, out=dst)
++        if mode != "ready":
++            cur.wait_stream(comm)
++        return lhs
++
++    for label, fn in [("prefix", prefix), ("copies", None)]:
++        if fn is None:
++            mode, work = "transfer", ()
++            fn = run
++        ms, raw = timed(fn)
++        if rank == 0:
++            print(json.dumps(dict(arm=label, ms=ms, raw=raw)), flush=True)
++
++    for mode in ("ready", "transfer", "late", "early"):
++        for name, work in alternatives.items():
++            if mode == "ready":
++                buf.copy_(expected)
++            else:
++                buf.fill_(float("nan"))
++                for dst, src in local:
++                    dst.copy_(src)
++            out.fill_(float("nan"))
++            lhs = run()
++            mismatch = agree(((buf != expected).any() | (lhs != a).any()).item())
++            err = agree(((out.float()-ref.float()).norm()/ref.float().norm()).item())
++            if mismatch or not math.isfinite(err):
++                raise RuntimeError((mode, name, mismatch, err))
++            ms, raw = timed(run)
++            replay = agree(((out.float()-ref.float()).norm()/ref.float().norm()).item())
++            if not math.isfinite(replay):
++                raise RuntimeError((mode, name, replay))
++            if rank == 0:
++                print(json.dumps(dict(layer=1, projection="QKV", shape=list(expected.shape), output=list(out.shape),
++                                      arm=name, mode=mode, ms=ms, raw=raw, relL2=err,
++                                      replay_relL2=replay, input_error=mismatch)), flush=True)
++    torch.cuda.synchronize()
++    dist.barrier()
++
++
+ def make_prefill(cfg, M, n, rank, B, S, K):
+     E, Hq, Hkv, D = cfg["E"], cfg["Hq"], cfg["Hkv"], cfg["D"]
+     hq, hk = Hq // n, Hkv // n
+@@ -288,8 +387,13 @@
+             o = K.prefill_attn(q.view(B, S, hq, D), k.view(B, S, hk, D), v.reshape(B, S, hk, D))
+             y = K.ar(K.mm(o.reshape(T, hq * D), Lw["wo"]))
+             x = K.add_rmsnorm(y, res, Lw["g2"])
+-            z = K.ar(K.mm(K.silu_mul(K.mm(x, Lw["w13"])), Lw["w2"]))
++            middle = K.silu_mul(K.mm(x, Lw["w13"]))
++            if l == 0:
++                previous = res.clone()
++            z = K.ar(K.mm(middle, Lw["w2"]))
+             x = K.add_rmsnorm(z, res, M.layers[l + 1]["g1"] if l + 1 < len(M.layers) else M.gf)
++            if l == 0:
++                window(x, M.layers[1], [hq * D, hk * D, hk * D], rank, n, middle, Lw["w2"], previous, K)
+         return K.mm(x, M.lm)                                                   # [T, V/n]
+     return step
+ 
+@@ -383,27 +487,7 @@
+                            for Lw in M.layers])
+         with torch.no_grad():
+             out = step(tokens).float().clone()
+-        if args.check:                    # the same step, plain torch kernels, same weights and initial cache
+-            if snap is not None:
+-                rows, saved = snap
+-                for Lw, (kc, vc) in zip(M.layers, saved):
+-                    Lw["kc"].view(-1, kc.shape[1], kc.shape[2]).index_copy_(0, rows, kc)
+-                    Lw["vc"].view(-1, vc.shape[1], vc.shape[2]).index_copy_(0, rows, vc)
+-                del snap, saved
+-            P = Plain(AllReduce("nccl", n))
+-            ref_step = (make_decode(cfg, args.plan, M, n, rank, args.batch, args.ctx, P, None) if args.mode == "decode"
+-                        else make_prefill(cfg, M, n, rank, args.batch, args.seq, P))
+-            with torch.no_grad():
+-                ref = ref_step(tokens).float()
+-            e = torch.tensor([float((out - ref).norm() / ref.norm().clamp_min(1e-12))], device="cuda", dtype=torch.float64)
+-            dist.all_reduce(e, op=dist.ReduceOp.MAX)
+-            rec["relL2_vs_plain"] = e.item()
+-            del ref
+-        torch.cuda.reset_peak_memory_stats()
+-        ms, raw = timed(lambda: step(tokens))
+-        rec.update(status="OK", ms=ms, raw=raw, finite=bool(torch.isfinite(out).all().item()),
+-                   param_GB=M.param_bytes() / 2 ** 30, peak_GB=torch.cuda.max_memory_allocated() / 2 ** 30,
+-                   setup_s=time.time() - t0)
++        rec.update(status="OK", finite=bool(torch.isfinite(out).all().item()))
+     except Exception as ex:  # noqa: BLE001 (an infeasible configuration is a row)
+         rec.update(status="ERR", error=f"{type(ex).__name__}: {str(ex)[:300]}", setup_s=time.time() - t0)
+         if rank == 0:

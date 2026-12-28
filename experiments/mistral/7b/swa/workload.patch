@@ -1,0 +1,80 @@
+--- a/autokernel/workloads/llama_torch.py
++++ b/autokernel/workloads/llama_torch.py
+@@ -54,7 +54,7 @@
+         self.layer, self.config = layer, config
+ 
+     def forward(self, x, cos, sin):
+-        from transformers.masking_utils import create_causal_mask
++        from transformers.masking_utils import create_sliding_window_causal_mask as create_causal_mask
+ 
+         positions = torch.arange(x.shape[1], device=x.device).unsqueeze(0)
+         mask = create_causal_mask(config=self.config, inputs_embeds=x, attention_mask=None, past_key_values=None,
+@@ -63,15 +63,28 @@
+                           position_embeddings=(cos, sin))
+ 
+ 
++def set_packed(context):
++    from transformers import AttentionInterface
++    def packed(module, query, key, value, attention_mask, scaling, sliding_window, **kwargs):
++        from torch.nn.attention.varlen import varlen_attn
++        q, k, v = (x.squeeze(0).transpose(0, 1) for x in (query, key, value))
++        cu = torch.tensor([0, context], dtype=torch.int32, device=q.device)
++        out = varlen_attn(q, k, v, cu, cu, context, context, scale=scaling,
++                          window_size=(sliding_window - 1, 0), enable_gqa=True)
++        return out.unsqueeze(0), None
++    AttentionInterface.register("ak_varlen", packed)
++
++
+ def build_layer(config, batch, mesh, numerics_version):
+     """the first decoder layer of the prefill (build prefill=True) traced alone from LlamaDecoderLayer.forward: the
+     hidden state X0 [b, s, e] and the rotary tables cos / sin in, X1 out"""
+     config, batch = dict(CONFIG, **(config or {})), batch or BATCH
+-    from transformers import LlamaConfig, LlamaModel
++    from transformers import MistralConfig as LlamaConfig, MistralModel as LlamaModel
+ 
+     context = config["max_position_embeddings"]
+     cfg = LlamaConfig(**dict(config, num_hidden_layers=1))
+-    cfg._attn_implementation = "sdpa"
++    set_packed(context)
++    cfg._attn_implementation = "ak_varlen"
+     with torch.device("cpu"), torch.no_grad():
+         model = LlamaModel(cfg).bfloat16().eval()
+         x = torch.empty((batch, context, cfg.hidden_size), dtype=torch.bfloat16)
+--- a/proto/ir_study/common/cases.py
++++ b/proto/ir_study/common/cases.py
+@@ -30,3 +30,3 @@
+ MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
+-SEARCH_MESHES = {**MESH_NAMES, "2x8": (("a", 2), ("b", WORLD))}
++SEARCH_MESHES = {**MESH_NAMES, "2": (("u", 2),), "4": (("u", 4),), "2x8": (("a", 2), ("b", WORLD))}
+ SUB_LAYER = ("C2", "C5")                # attention-only sub-layers: frozen (CLAUDE.md, Hard Scope Gate, 2026-12-10)
+@@ -70,7 +70,7 @@
+             qk_rope_head_dim=8, qk_nope_head_dim=16, v_head_dim=16, intermediate_size=512)
+ CONFIGS = {"llama_prefill": {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8,
+                                            intermediate_size=512, max_position_embeddings=256),
+-                             "full": dict(max_position_embeddings=32768)},
++                             "full": dict(max_position_embeddings=32768, vocab_size=32000, sliding_window=4096, rope_theta=10000.0)},
+            "deepseek_v3_prefill": {"small": dict(_MLA, max_position_embeddings=256),
+                                    "full": dict(max_position_embeddings=32768)},
+            "deepseek_v3_decode": {"small": dict(_MLA, max_position_embeddings=64), "full": {}},
+--- a/proto/ir_study/h100_anchor/native_baselines/export.py
++++ b/proto/ir_study/h100_anchor/native_baselines/export.py
+@@ -36,7 +36,7 @@
+ def hf_module(model, config):
+     """(the upstream config, the model with one layer) as workloads/{llama,deepseek}_torch.build_layer construct them"""
+     if model == "llama_prefill":
+-        from transformers import LlamaConfig, LlamaModel
++        from transformers import MistralConfig as LlamaConfig, MistralModel as LlamaModel
+         cfg = LlamaConfig(**dict(llama_torch.CONFIG, **config, num_hidden_layers=1))
+         cfg._attn_implementation = "sdpa"
+         return cfg, LlamaModel(cfg)
+@@ -129,7 +129,9 @@
+     layer = hf.layers[0]
+     state = hf_state(layer, g0.params, values)
+     layer.load_state_dict({k: v.float() for k, v in state.items()}, strict=True)
+-    y = llama_torch._Layer(layer, cfg)(x.float().cuda(), cos, sin)
++    from torch.nn.attention import SDPBackend, sdpa_kernel
++    with sdpa_kernel(SDPBackend.EFFICIENT_ATTENTION):
++        y = llama_torch._Layer(layer, cfg)(x.float().cuda(), cos, sin)
+     e_hf = rel_error(y.reshape(ref.shape).cpu(), ref)
+     print(f"self-check: upstream layer fp32 (1 GPU) vs fp32 reference: {e_hf:.3e}", flush=True)
+     torch.save(dict(case=name, model=model, seq=seq, seed=0, config=cfg.to_dict(), hf={k: v.contiguous() for k, v in

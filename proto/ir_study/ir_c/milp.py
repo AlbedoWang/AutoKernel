@@ -375,7 +375,8 @@ class MILP:
                     for v in xs:
                         m.addConstr(nd >= v)
                     m.addConstr(nd <= gp.quicksum(xs))
-                ys = {i: m.addVar(ub=1) for i in S.prod[t]}
+                # Missing producer/reader pairs have no legal realization, even at zero objective weight.
+                ys = {i: m.addVar(ub=1) for i in S.prod[t] if (t, i, j) in S.pairs}
                 m.addConstr(gp.quicksum(ys.values()) == nd)
                 for i, v in ys.items():
                     m.addConstr(v <= self.sel(t, i))
@@ -389,8 +390,8 @@ class MILP:
                     X = gp.quicksum(self.x[c, r] for _, c2, r in users if c2 == c) if c != t else 1
                     self.X[t, c, j] = X
                     for i in S.prod[t]:
-                        if same:
-                            self.w[t, c, i, j] = self.y[t, i, j]
+                        if same or i not in ys:
+                            self.w[t, c, i, j] = ys.get(i, 0.)
                         else:
                             self.w[t, c, i, j] = m.addVar(ub=1)
                             m.addConstr(self.w[t, c, i, j] <= self.y[t, i, j])
@@ -428,6 +429,8 @@ class MILP:
         """[(linear weight, Pair)] of pair (t, i, j) as the transfer (c None: its y) or as reader c sees it (its w):
         the CE pair, and with yr the NCCL one (module docstring)"""
         S = self.space
+        if (t, i, j) not in S.pairs:
+            return []
         base = self.y[t, i, j] if c is None else self.w[t, c, i, j]
         r = self.yr.get((t, i, j))
         if r is None:

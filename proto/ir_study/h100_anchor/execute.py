@@ -1324,20 +1324,20 @@ def rel_error(x, ref):
 
 def target_of(paths, override):
     """(case name, mesh) of the plan JSONs: their top-level case and mesh, one for all, through the full-layer gate"""
-    from proto.ir_study.common.cases import MESH_NAMES, full_layer_gate
+    from proto.ir_study.common.cases import SEARCH_MESHES, full_layer_gate
     seen = set()
     for p in paths:
         d = json.load(open(p))
         if "case" not in d or "mesh" not in d:
             raise SystemExit(f"{p}: no top-level 'case' / 'mesh' (a plan JSON written before the full-layer "
                              f"gate); write it again with h100_anchor/plans.py or step3/d6_plans.py")
-        if d["mesh"] not in MESH_NAMES:
-            raise SystemExit(f"{p}: mesh {d['mesh']!r} is not one of {sorted(MESH_NAMES)}")
+        if d["mesh"] not in SEARCH_MESHES:
+            raise SystemExit(f"{p}: mesh {d['mesh']!r} is not one of {sorted(SEARCH_MESHES)}")
         seen.add((d["case"], d["mesh"]))
     if len(seen) != 1:
         raise SystemExit(f"the plans are for several cases / meshes: {sorted(seen)}")
     (name, mesh), = seen
-    return full_layer_gate(name, override), MESH_NAMES[mesh]
+    return full_layer_gate(name, override), SEARCH_MESHES[mesh]
 
 
 def main():
@@ -1352,21 +1352,23 @@ def main():
     ap.add_argument("--legacy-sublayer-override", action="store_true",
                     help="allow plans of the frozen sub-layers C2 / C5 (CLAUDE.md, Hard Scope Gate)")
     args = ap.parse_args()
+    from autokernel.mesh.ir import Mesh
+    from proto.ir_study.common.cases import WORLD, case
     case_name, mesh = target_of(args.plans, args.legacy_sublayer_override)
+    if Mesh(mesh).world > WORLD:
+        ap.error("multi-node plans are search-only")
     rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
     from autokernel.runtime.nccl_env import configure_nccl
     configure_nccl()
     dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
-    from autokernel.mesh.ir import Mesh
     from autokernel.price.machine import load as machine
     from autokernel.runtime import harness, lib
     from autokernel.runtime.sync import Symm
-    from proto.ir_study.common.cases import case
     from proto.ir_study.common.cost import Blocks
     from proto.ir_study.h100_anchor.plans import load
     torch.set_grad_enabled(False)
-    cs = case(case_name, "full")
+    cs = case(case_name, "full", mesh)
     m, tab = machine("h100x8")
     if cs.paired:
         from proto.ir_study.h100_anchor import training

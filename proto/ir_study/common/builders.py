@@ -23,7 +23,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from autokernel.mesh.ir import Mesh
-from proto.ir_study.common.cases import leaves
+from proto.ir_study.common.cases import WORLD, leaves
 from proto.ir_study.common.plan import Box, Compute, Merge, Move, Plan
 
 
@@ -302,10 +302,10 @@ class Builder:
         return out
 
     def _sources(self, dst):
-        """other devices, nearest first: fewest differing mesh coordinates, then rank"""
+        """other devices, nearest first: same host, fewest differing mesh coordinates, then rank"""
         c = self.mesh.coords(dst)
         return sorted((d for d in self.devices if d != dst),
-                      key=lambda d: (sum(x != y for x, y in zip(c, self.mesh.coords(d))), d))
+                      key=lambda d: (dst // WORLD != d // WORLD, sum(x != y for x, y in zip(c, self.mesh.coords(d))), d))
 
     # ---- derived moves
     def gather(self, t, need, via="p2p"):
