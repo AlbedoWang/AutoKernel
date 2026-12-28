@@ -564,9 +564,25 @@ class Stack(Executor):
             starts, _ = _fill_gaps(nodes, self.deps, work, self.fetch_phase[following])
             order = self.orders[side] + [(self.engine[k], k) for k in self.loads[following]]
             self.lookahead[side, following] = sorted(order, key=lambda item: (starts[item[1]], self.s1["nodes"][item[1]]["order"]))
-        self.rma_fetch = self.fetches.intersection(self.rma.slots) if self.rma else set()
-        if self.rma_fetch:
-            self.weight_stream = torch.cuda.Stream()
+        self.grad_queue = set()
+        if self.rma is not None:
+            # Only terminal, private gradient folds can leave the compute stream.
+            users = defaultdict(set)
+            for k, parents in self.deps.items():
+                for parent in parents:
+                    users[parent].add(k)
+            for k in self.exchanges.keys() & self.rma.slots.keys():
+                folds = users[k]
+                if folds and all(not users[f] and nodes[f]["kind"] == "merge"
+                                 and all(getattr(self.plan.tasks[j], "tensor", None) in self.case.paired
+                                         and self.rp.writes[j][0].cov is None for j in nodes[f]["tasks"])
+                                 for f in folds):
+                    self.grad_queue.add(k)
+                    self.grad_queue.update(folds)
+            if self.grad_queue:
+                self.grad_stream = torch.cuda.Stream()
+            if self.rank == 0:
+                print("NVSHMEM deferred gradient groups", len(self.grad_queue & self.exchanges.keys()), flush=True)
         self.available = {k: torch.cuda.Event() for k in self.loads[0]}
         active = {k for k, side in self.phase.items() if not side}
         follow = self.steps[1][1]
@@ -711,10 +727,9 @@ class Stack(Executor):
         """Release lookahead on the spare stream only after preceding data copies are ready."""
         future = {**streams, "copy": self.signal_stream}
         for engine, k in order:
-            if k in self.rma_fetch:
-                # Parameter fetches have no producers. Initial readers already
-                # acquire their completion events, lookahead joins at layer end.
-                super()._submit([(engine, k)], {engine: self.weight_stream}, nvtx)
+            if k in self.grad_queue:
+                # A separate queue must acquire even same-engine producer events.
+                super()._submit([("gradient", k)], {"gradient": self.grad_stream}, nvtx)
                 continue
             if k not in self.fetches or k in self.pending:
                 super()._submit([(engine, k)], streams, nvtx)
@@ -921,8 +936,8 @@ class Stack(Executor):
             self.copy_stream.wait_stream(comp)
             self.signal_stream.wait_stream(comp)
             self.layer, self.idx = i, idx
-            if self.rma_fetch:
-                self.weight_stream.wait_stream(comp)
+            if self.grad_queue and side:
+                self.grad_stream.wait_stream(comp)
             self.frontier = None
             order = self.orders[side] if last else self.lookahead[side, following]
             if idx == 0:
@@ -957,9 +972,9 @@ class Stack(Executor):
                 self._submit(copies, streams, bool(mark))
                 issued = {k for _, k in copies}
                 self.moving = False
-            if self.rma_fetch:
-                self.rma.lib.quiet(self.weight_stream.cuda_stream)
-                comp.wait_stream(self.weight_stream)
+            if self.grad_queue and side:
+                self.rma.lib.quiet(self.grad_stream.cuda_stream)
+                comp.wait_stream(self.grad_stream)
             if self.nccl_stream is not None:
                 comp.wait_stream(self.nccl_stream)
             if self.efa_stream is not None:
