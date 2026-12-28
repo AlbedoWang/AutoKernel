@@ -24,7 +24,8 @@ else
     driver=$run/src/proto/ir_study/h100_anchor/full_step
     "${torchrun[@]}" "$driver/benchmark.py" "$engine" verify
     "${torchrun[@]}" "$driver/benchmark.py" "$engine" time
-    if [[ $engine == ak ]]; then
+    # Only global rank zero saves the gathered exterior gradients used by reference.py.
+    if [[ $engine == ak && ( $mesh != 2x8 || $NODE_RANK == 0 ) ]]; then
         python -m torch.distributed.run --standalone --nproc_per_node="$workers" "$driver/reference.py" ak
     fi
 fi
