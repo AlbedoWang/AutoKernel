@@ -564,8 +564,6 @@ class Stack(Executor):
             starts, _ = _fill_gaps(nodes, self.deps, work, self.fetch_phase[following])
             order = self.orders[side] + [(self.engine[k], k) for k in self.loads[following]]
             self.lookahead[side, following] = sorted(order, key=lambda item: (starts[item[1]], self.s1["nodes"][item[1]]["order"]))
-        self.prepacked = {}
-        self.fetch_pack = self.fetches.intersection(self.rma.slots) if self.rma else set()
         self.grad_queue = set()
         if self.rma is not None:
             # Only terminal, private gradient folds can leave the compute stream.
@@ -709,19 +707,6 @@ class Stack(Executor):
         dist.barrier()
 
     def _prefetch(self, idx):
-        self._local_fetch(idx)
-        # Pack immutable weight shards on the existing fetch stream. The RDMA
-        # queue keeps its original issue order, including critical activations.
-        for k in self.loads[self.side]:
-            if k not in self.fetch_pack:
-                continue
-            js = self.s1["nodes"][k]["tasks"]
-            send = [j for j in js if self.plan.tasks[j].src == self.rank]
-            chunks = self._send_chunks(send)
-            tx = self.rma.pack(k, self.active_layer, chunks)
-            self.prepacked[k, self.active_layer] = tx, [x.numel() for x in chunks], torch.cuda.current_stream().record_event()
-
-    def _local_fetch(self, idx):
         _, side = self.steps[idx]
         self._activate(idx)
         if idx:
@@ -785,8 +770,12 @@ class Stack(Executor):
         for dst, part in zip(out, value.split([x.size(axis) for x in out], axis), strict=True):
             dst.copy_(part)
 
-    def _send_chunks(self, send):
+    def _exchange(self, members, pg, js, reduce):
         rank, tasks = self.rank, self.plan.tasks
+        send = [j for j in js if tasks[j].src == rank]
+        recv = [j for j in js if tasks[j].dst == rank]
+        if len(members) != 2 or [tasks[j].tensor for j in send] != [tasks[j].tensor for j in recv]:
+            raise ValueError("inconsistent peer order")
         chunks = []
         for j in send:
             mv = tasks[j]
@@ -798,24 +787,9 @@ class Stack(Executor):
                 if x is None:
                     raise ValueError("non-affine partial")
             chunks.append(x)
-        return chunks
-
-    def _exchange(self, members, pg, js, reduce):
-        rank, tasks = self.rank, self.plan.tasks
-        send = [j for j in js if tasks[j].src == rank]
-        recv = [j for j in js if tasks[j].dst == rank]
-        if len(members) != 2 or [tasks[j].tensor for j in send] != [tasks[j].tensor for j in recv]:
-            raise ValueError("inconsistent peer order")
-        if self._node in self.fetch_pack:
-            tx, lengths, ready = self.prepacked.pop((self._node, self.active_layer))
-            torch.cuda.current_stream().wait_event(ready)
-        else:
-            chunks = self._send_chunks(send)
-            lengths = [x.numel() for x in chunks]
+        lengths = [x.numel() for x in chunks]
         if self.rma is not None and self._node in self.rma.slots:
-            if self._node not in self.fetch_pack:
-                tx = self.rma.pack(self._node, self.active_layer, chunks)
-            result = self.rma.exchange(self._node, self.active_layer, tx)
+            result = self.rma.exchange(self._node, self.active_layer, chunks)
             if self._node in self.exchanges:
                 return
         elif self._node in self.exchanges:
