@@ -40,14 +40,20 @@ def layout(g, tasks, nodes, world, layers, repeated):
 
 class Exchanges:
     def __init__(self, rank, world, layers, slots, size):
-        from torch.utils.cpp_extension import CUDA_HOME, load
-        nv = Path(torch.__file__).resolve().parents[1] / "nvidia/nvshmem"
-        source = Path(__file__).resolve().parents[3] / "autokernel/codegen/rt/efa_rma.cpp"
-        self.lib = load("ak_efa_rma", [str(source)],
-                        extra_include_paths=[f"{nv}/include", f"{CUDA_HOME}/include",
-                                             f"{CUDA_HOME}/include/cccl"],
-                        extra_ldflags=[f"-L{nv}/lib", "-l:libnvshmem_host.so.3",
-                                       f"-L{CUDA_HOME}/lib64", "-lcudart"])
+        import importlib.util
+        import sysconfig
+        from autokernel.codegen.build import compile_so
+        from autokernel.codegen.locations import RT
+
+        site = Path(torch.__file__).resolve().parents[1]
+        nv = site / "nvidia/nvshmem"
+        binary = compile_so(str(Path(RT) / "efa_rma.cu"), extra=[
+            "-rdc=true", "--cudart=shared", f"-I{site}/torch/include",
+            f"-I{sysconfig.get_path('include')}", f"-I{nv}/include",
+            f"-L{nv}/lib", "-lnvshmem_device", "-l:libnvshmem_host.so.3"])
+        spec = importlib.util.spec_from_file_location("ak_efa_rma", binary)
+        self.lib = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.lib)
         devices = len(list(Path("/sys/class/infiniband").iterdir()))
         count = torch.tensor(max(1, devices // torch.cuda.device_count()), device="cuda")
         dist.all_reduce(count, op=dist.ReduceOp.MIN)
