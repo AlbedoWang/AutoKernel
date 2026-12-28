@@ -321,18 +321,28 @@ def _alternatives(run, ex):
         yield tuple(messages)
 
 
-def _choices(run, *, layers, boundary, width):
-    """Rank independent packing edits for one legal transport and retain the unbundled plan."""
+def _parameter_stack(run):
+    """Check the executor's actual parameter tiles before a run occupies a shortlist slot."""
     from proto.ir_study.h100_anchor.plans import report_json
     from proto.ir_study.h100_anchor.stack import Stack
-    from proto.ir_study.ir_c._refine import _order
 
     ex = Stack(run.case, run.plan, report_json(run.report()), run.blocks, 0, run.mesh.world)
     for t in run.case.params:
         for rank, box in run.plan.inputs.get(t, ()):
             tiles = ex.L.tiles[rank, t]
             if len(tiles) != 1 or not tiles[0].holds(ex.g, box):
-                return []
+                print("incompatible parameter storage", t, rank, len(tiles), flush=True)
+                return None
+    return ex
+
+
+def _choices(run, *, layers, boundary, width):
+    """Rank independent packing edits for one legal transport and retain the unbundled plan."""
+    from proto.ir_study.ir_c._refine import _order
+
+    ex = _parameter_stack(run)
+    if ex is None:
+        return []
     groups = list(_alternatives(run, ex))
 
     def evaluate(decision):

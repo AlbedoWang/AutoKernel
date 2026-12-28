@@ -276,6 +276,9 @@ def _shortlist(space, layers, boundary, width):
     # Workers lower and price programs. Keep the spatial MILP's options and pair tables in the parent.
     trial_space = SimpleNamespace(case=space.case, mesh=space.mesh, blocks=space.blocks)
     frontier, seen, initial = {}, set(), {}
+    distributed = remote(range(math.prod(size for _, size in space.mesh)))
+    if distributed:
+        from proto.ir_study.ir_c._packing import _parameter_stack
 
     def best():
         return sorted(frontier, key=lambda p: frontier[p][0])
@@ -289,13 +292,17 @@ def _shortlist(space, layers, boundary, width):
             if result is not None:
                 tiles = [(f.op, d.axis, d.n, d.shift) for f in proposal.families for _, d in timed(f.digits)]
                 print("priced", result[0], result[2], len(tiles), tiles, flush=True)
-                frontier[proposal] = result[:2]
                 initial[proposal] = result[2]
+                if len(frontier) == width and result[0] >= frontier[best()[-1]][0]:
+                    continue
+                if distributed and _parameter_stack(result[1]) is None:
+                    continue
+                frontier[proposal] = result[:2]
                 if len(frontier) > width:
                     del frontier[best()[-1]]
 
     lambdas, limit = (0., .25, .6, 1., 2.), 20
-    if remote(range(math.prod(size for _, size in space.mesh))):
+    if distributed:
         starts = list(_recombined_starts(space, lambdas, limit))
     else:
         starts = list(_starts(space, lambdas, limit))
