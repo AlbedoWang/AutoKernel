@@ -46,7 +46,8 @@ def run(export,dest,check,names):
     def inputs():
         return tuple(torch.empty(t.shape,dtype=t.dtype,device='cuda',requires_grad=i==0) for i,t in enumerate(args))
     total=sum(p.numel()*p.element_size() for p in model.parameters())
-    small=sum(p.numel()*p.element_size() for p in model.parameters() if p.ndim<2)
+    vectors=[p.numel()*p.element_size() for p in model.parameters() if p.ndim<2]
+    small=sum(vectors)
     budget=((total-small)/mesh.size()+small)/total
     _log("AP",model,"inputs",[(t.shape,t.dtype) for t in args],budget)
     with torch.enable_grad(),torch.nn.attention.sdpa_kernel(torch.nn.attention.SDPBackend.FLASH_ATTENTION),AutoParallel(
@@ -81,8 +82,14 @@ def run(export,dest,check,names):
     dist.all_gather_object(layouts,layout)
     if not rank:
         (dest/"layout.json").write_text(json.dumps(layouts))
+    # AP may shard vectors and spend the same byte budget on vector-sized adapters.
+    local=sum(p.to_local().numel()*p.element_size() for p in pm.parameters())
+    if local*world > total+(world-1)*small:
+        raise ValueError(("persistent parameter bytes",local,budget*total))
     for k,p in pm.named_parameters():
-        if p.ndim>=2 and (p.to_local().numel()*world!=p.numel() or len({item[k][2] for item in layouts})!=world):
+        if p.placements[0].is_replicate() and p.numel()*p.element_size() <= max(vectors,default=0):
+            continue
+        if p.to_local().numel()*world!=p.numel() or len({item[k][2] for item in layouts})!=world:
             raise ValueError(("persistent matrix layout",k,layout[k]))
     compiled=torch.compile(pm,backend=autoparallel_backend(enable_ac=False))
     def shard(t):
