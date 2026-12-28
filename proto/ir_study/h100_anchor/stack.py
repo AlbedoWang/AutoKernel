@@ -936,6 +936,9 @@ class Stack(Executor):
             if self.nccl_stream is not None:
                 comp.wait_stream(self.nccl_stream)
             if self.efa_stream is not None:
+                if self.rma is not None:
+                    # Complete all NBI reads before the next window can reuse send slots.
+                    self.rma.lib.quiet(self.efa_stream.cuda_stream)
                 comp.wait_stream(self.efa_stream)
             comp.wait_stream(self.copy_stream)
             comp.wait_stream(self.signal_stream)

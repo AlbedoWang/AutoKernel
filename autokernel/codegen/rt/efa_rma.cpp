@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 #include <cuda_runtime.h>
@@ -29,13 +30,19 @@ static uintptr_t init(int rank, int world, const std::string& bytes, size_t size
 }
 
 static void exchange(uintptr_t tx, uintptr_t rx, size_t bytes, uintptr_t ready,
-                     int peer, uintptr_t handle) {
+                     int peer, size_t rails, uintptr_t handle) {
     auto stream = reinterpret_cast<cudaStream_t>(handle);
     auto* flag = reinterpret_cast<uint64_t*>(ready);
-    nvshmemx_putmem_signal_nbi_on_stream(reinterpret_cast<void*>(rx),
-        reinterpret_cast<void*>(tx), bytes, flag, 1, NVSHMEM_SIGNAL_SET, peer, stream);
-    nvshmemx_quiet_on_stream(stream);
-    nvshmemx_signal_wait_until_on_stream(flag, NVSHMEM_CMP_EQ, 1, stream);
+    // Each EFA put-with-signal is assigned to one proxy endpoint.
+    size_t parts = std::min(rails, bytes);
+    for (size_t i = 0; i < parts; ++i) {
+        size_t begin = i * bytes / parts;
+        size_t end = (i + 1) * bytes / parts;
+        nvshmemx_putmem_signal_nbi_on_stream(reinterpret_cast<void*>(rx + begin),
+            reinterpret_cast<void*>(tx + begin), end - begin, flag, 1, NVSHMEM_SIGNAL_ADD,
+            peer, stream);
+    }
+    nvshmemx_signal_wait_until_on_stream(flag, NVSHMEM_CMP_EQ, parts, stream);
     auto err = cudaMemsetAsync(flag, 0, sizeof(*flag), stream);
     if (err != cudaSuccess) throw std::runtime_error(cudaGetErrorString(err));
 }
@@ -50,5 +57,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("unique_id", &unique_id);
     m.def("init", &init);
     m.def("exchange", &exchange);
+    m.def("quiet", [](uintptr_t stream) {
+        nvshmemx_quiet_on_stream(reinterpret_cast<cudaStream_t>(stream));
+    });
     m.def("close", &close_arena);
 }

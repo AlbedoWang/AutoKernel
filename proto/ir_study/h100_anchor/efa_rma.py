@@ -34,7 +34,7 @@ def layout(g, tasks, nodes, world, layers, repeated):
         stride = (size + 8 + 255) // 256 * 256
         start = max(cursor[left], cursor[right])
         slots[k] = left, right, start, size, stride
-        cursor[left] = cursor[right] = start + (3 + layers % 2) * stride
+        cursor[left] = cursor[right] = start + (4 + layers % 2) * stride
     return slots, max(cursor)
 
 
@@ -48,6 +48,10 @@ class Exchanges:
                                              f"{CUDA_HOME}/include/cccl"],
                         extra_ldflags=[f"-L{nv}/lib", "-l:libnvshmem_host.so.3",
                                        f"-L{CUDA_HOME}/lib64", "-lcudart"])
+        devices = len(list(Path("/sys/class/infiniband").iterdir()))
+        count = torch.tensor(max(1, devices // torch.cuda.device_count()), device="cuda")
+        dist.all_reduce(count, op=dist.ReduceOp.MIN)
+        self.rails = count.item()
         uid = [self.lib.unique_id() if rank == 0 else None]
         dist.broadcast_object_list(uid, src=0)
         ptr = self.lib.init(rank, world, uid[0], size)
@@ -60,20 +64,23 @@ class Exchanges:
         self.slots = {k: (a + b - rank, start, n, stride)
                       for k, (a, b, start, n, stride) in slots.items() if rank in (a, b)}
         if rank == 0:
-            print("NVSHMEM rotation groups", len(slots), "bytes per rank", size, flush=True)
+            print("NVSHMEM rotation groups", len(slots), "bytes per rank", size,
+                  "stripes", self.rails, flush=True)
 
     def exchange(self, k, layer, chunks):
         peer, start, size, stride = self.slots[k]
         # The next bidirectional exchange proves the peer has consumed the previous
         # slot. Also separate the last and first layers across CUDA graph replays.
         index = 2 if self.layers % 2 and layer == self.layers - 1 else layer % 2
-        dst = start + (1 + index) * stride
-        tx = self.arena[start:start+size].view(chunks[0].dtype)
+        # The first scheduling window can issue both current and lookahead sends.
+        src = start + (layer % 2) * stride
+        dst = start + (2 + index) * stride
+        tx = self.arena[src:src+size].view(chunks[0].dtype)
         rx = self.arena[dst:dst+size].view(tx.dtype)
         for part, x in zip(tx.split([x.numel() for x in chunks]), chunks, strict=True):
             part.view_as(x).copy_(x)
         self.lib.exchange(tx.data_ptr(), rx.data_ptr(), size, rx.data_ptr() + stride - 8,
-                          peer, torch.cuda.current_stream().cuda_stream)
+                          peer, self.rails, torch.cuda.current_stream().cuda_stream)
         return rx
 
     def close(self):
