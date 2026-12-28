@@ -2,13 +2,13 @@
 from collections import Counter, defaultdict
 from graphlib import TopologicalSorter
 from heapq import heappop, heappush
-from heapq import heappop, heappush
-from itertools import groupby, pairwise
+from itertools import combinations, groupby, pairwise
 
 import gurobipy as gp
 
 from proto.ir_study.common import cost
 from proto.ir_study.common.plan import Move
+from proto.ir_study.common.topology import remote
 
 
 def _endpoints(run, output, grad):
@@ -148,6 +148,20 @@ def _phase(model, label, tasks, nodes, controls, radius):
         for i, j, k, h in sorted(links):
             model.addConstr(start[j] >= start[i] + d[i] - max(0., hi[i] + d[i] - lo[j]) * x)
             model.addConstr(start[h] >= start[k] + d[k] - max(0., hi[k] + d[k] - lo[h]) * (1 - x))
+    # Equal start times do not force a transitive order. A reversed pair spans
+    # at most radius slots, so every directed triangle lies within 2 * radius.
+    if remote({rank for _, rank in queues}):
+        triples = set()
+        for runs in queues.values():
+            keys = list(runs)
+            for i, a in enumerate(keys):
+                for b, c in combinations(keys[i + 1:i + 2 * radius + 1], 2):
+                    if (a, c) in swap or ((a, b) in swap and (b, c) in swap):
+                        triples.add((a, b, c))
+        for a, b, c in sorted(triples):
+            ab, bc, ac = swap.get((a, b), 0), swap.get((b, c), 0), swap.get((a, c), 0)
+            model.addConstr(ab + bc >= ac)
+            model.addConstr(ab + bc <= 1 + ac)
     # Prefix and suffix work are affine in the same queue-order bits.
     for runs in queues.values():
         work = {a: sum(d[i] for i in ids) for a, ids in runs.items()}
