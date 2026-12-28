@@ -93,9 +93,8 @@ class Exchanges:
         self.direct.add(k)
         return self.arena[start:start+tile.nbytes].view(tile.dtype).view(tile.shape)
 
-    def exchange(self, k, layer, chunks):
-        peer, start, size, stride = self.slots[k]
-        rx = self.receive(k, layer, chunks[0].dtype)
+    def pack(self, k, layer, chunks):
+        _, start, size, stride = self.slots[k]
         if k in self.direct:
             tx, = chunks
             if not tx.is_contiguous() or tx.nbytes != size:
@@ -103,9 +102,14 @@ class Exchanges:
         else:
             # Initial scheduling may include both current and lookahead sends.
             src = start + (layer % 2) * stride
-            tx = self.arena[src:src+size].view(rx.dtype)
+            tx = self.arena[src:src+size].view(chunks[0].dtype)
             for part, x in zip(tx.split([x.numel() for x in chunks]), chunks, strict=True):
                 part.view_as(x).copy_(x)
+        return tx
+
+    def exchange(self, k, layer, tx):
+        peer, _, size, stride = self.slots[k]
+        rx = self.receive(k, layer, tx.dtype)
         self.lib.exchange(tx.data_ptr(), rx.data_ptr(), size, rx.data_ptr() + stride - 8,
                           peer, self.rails, torch.cuda.current_stream().cuda_stream)
         return rx
