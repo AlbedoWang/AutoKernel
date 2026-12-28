@@ -1593,6 +1593,12 @@ class _Tracer:
                 if (q.dims[-2] is not None and keys.numel() == queries.numel() and torch.equal(keys, queries)
                         and bool((keys[1:] > keys[:-1]).all())):
                     causal, mask = True, None
+                elif (queries.numel() > 1 and queries.numel() < keys.numel()
+                      and torch.equal(queries, keys[-queries.numel():])
+                      and bool((keys[1:] > keys[:-1]).all())):
+                    # In query-relative coordinates the cached key prefix starts before zero.
+                    key_start = queries.numel() - keys.numel()
+                    causal, mask = True, None
                 elif int(keys.max()) <= int(queries.min()):
                     mask = None                 # every key at or before every query: all visible
             if mask is not None:
@@ -1630,6 +1636,8 @@ class _Tracer:
             spec["gqa"] = True
         if scale is not None:
             spec["scale"] = float(scale)
+        if causal and key_start is not None:
+            spec["key_position_start"] = key_start
         if positions:
             spec["position_mask"] = True        # shared integer K and Q coordinates, or Q with a fixed K range
             if key_start is not None:

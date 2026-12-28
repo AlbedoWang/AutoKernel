@@ -87,6 +87,8 @@ def relay_digit(g, fam, t):
 
 def whole_axes(op):
     """Axes unavailable for independent cuts. A paired square rotation is checked as a unit."""
+    if op.kind == "scatter" and "shard_axes" in op.spec:
+        return set(op.iter_axes) - set(op.spec["shard_axes"])
     if op.kind == "attention_bwd":
         return {op.spec["query_axis"], op.spec["key_axis"]}
     return set()

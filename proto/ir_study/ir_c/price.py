@@ -32,6 +32,7 @@ from proto.ir_study.common.builders import Builder, coverage, covers, make_box, 
 from proto.ir_study.common.cost import Blocks, _Run, _collectives, nbytes
 from proto.ir_study.common.plan import Box, Compute
 from proto.ir_study.common.signature import CONTRACTING
+from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c.ir import TIME, Program, blocks as digit_blocks, instantiate, relay_digit, successor, values
 from proto.ir_study.ir_c.lower import _Lowering
 
@@ -327,8 +328,11 @@ def _read(rep, plan, t, producer, consumer, chain, world):
     xfer = [k for k, nd in enumerate(nodes) if nd.kind != "compute" and all(tasks[i].tensor == t for i in nd.tasks)]
     busy, own = defaultdict(float), defaultdict(float)
     for k in xfer:
-        for res in nodes[k].res:
-            (own if max(nodes[k].tasks) < chain else busy)[res] += nodes[k].dur
+        node = nodes[k]
+        offnode = node.kind == "nccl" and remote([d for _, d in node.res])
+        usage = own if max(node.tasks) < chain else busy
+        for engine, d in node.res:
+            usage["efa" if offnode and engine == "nccl" else engine, d] += node.dur
     order = _topological(nodes)
     P, C = _runs(nodes, tasks, producer, world), _runs(nodes, tasks, consumer, world)
     devs = range(world)

@@ -14,7 +14,7 @@ mkdir -p "$run"
 
 Transfer the completed run and drivers to one idle H100 host, resolving the shared driver links. Set `exp`, `w` and `run` on that host. Stage the [pinned sources](../../../../artifacts/five-workloads/workspace/upstream.sh) at `$run/inputs/ap/autoparallel` and `$run/inputs/mcore/megatron`. Use an environment with Transformer Engine and Hopper FA3 built for QV, paged KV and split attention.
 
-The archived 8-GPU comparison used **AutoParallel with a metadata fix**. To reproduce this variant, stage the `meta/autoparallel` copy in `archive/runs/cost-fix-828b3b6-20261222/mla-512-e2e` on pro6000. Its four-line FakeTensor change is recorded in `archive/runs/ak-mla-compare-20261216/metadata.patch`. The launcher leaves AP unchanged and logs the loaded `graph_utils.py` digest. Keep stock AP failures separate.
+The archived 8-GPU comparison used **AutoParallel with a metadata fix**. Record the exact upstream AP revision and any metadata changes. Keep stock AP failures separate.
 
 ```bash
 (cd "$run" && bash "$w/eval.sh")

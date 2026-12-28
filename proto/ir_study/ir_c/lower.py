@@ -36,6 +36,7 @@ from collections import defaultdict
 
 from autokernel.mesh.ir import Illegal, Mesh, merge_label_of
 from proto.ir_study.common.cost import _axes
+from proto.ir_study.common.topology import remote
 from proto.ir_study.common.builders import Builder, coverage, covers, intersect, ivs, make_box, merge_ivs, project
 from proto.ir_study.ir_c.ir import (TIME, blocks, check_family, instantiate, relay_digit, successor, timed,
                                     values)
@@ -303,7 +304,9 @@ class _Lowering:
                     and all(slot == k for slot, _ in contributors)
                     and all(merge_label_of(g, o, out, a) == "sum" for a in _axes(cov))):
                 ranks = [d for _, d in contributors]
-                if all(self.need(c, d) == v for d in ranks):
+                # Across hosts a full sum can be cheaper than routing partial
+                # slices. The usual fetch projects it to each consumer's need.
+                if all(self.need(c, d) == v for d in ranks) or remote(ranks):
                     destinations = [(v, d) for d in ranks]
                     send = max(steps[d] for d in ranks) + 1
             for x, e in destinations:

@@ -6,9 +6,10 @@ from math import prod
 
 from autokernel.runtime.lib import _op_axes
 from proto.ir_study.common import cost
-from proto.ir_study.common.cases import leaves
+from proto.ir_study.common.cases import WORLD, leaves
 from proto.ir_study.common.plan import Compute, Move
 from proto.ir_study.common.signature import CONTRACTING
+from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c import coarsen, ir, space
 from proto.ir_study.ir_c._queues import _endpoints
 from proto.ir_study.ir_c.ir import is_spatial
@@ -113,10 +114,13 @@ def _rotations(moves, program):
                     yield replace(program, families=families)
 
 
-def _tiles(moves, program):
+def _tiles(moves, program, parent=None):
     """Apply compatible time digits to contractions sharing a boundary axis."""
     axis = moves.case.sharded
     world = prod(moves.dims.values())
+    # Only the final multi-host refinement has actual remote edges to preserve.
+    local_dim = moves.mesh[-1][0] if parent is not None and world > WORLD and moves.mesh[-1][1] == WORLD else None
+    remote_inputs = {g.tensor for g in parent.groups if remote(g.members)} if local_dim else set()
     edits = defaultdict(lambda: defaultdict(dict))
     for family in program.families:
         op = moves.g.op_by_name(family.op)
@@ -126,22 +130,40 @@ def _tiles(moves, program):
         if len(macro.ops) != 1 or not macro.is_contracting or axis not in macro.axes:
             continue
         spatial = _spatial(family)
+        # A spatial cut on the tiled axis already selects a disjoint data block.
+        # Its owners can rotate that block without crossing the cut.
+        used = prod(d.n for d in spatial if d.axis == axis)
+        peers = world // used if remote(range(world)) else world
         for a, n, shift in space.time_options([axis], spatial):
-            if shift and n != world:
+            local_shift = bool(shift) and n != peers
+            if local_shift and (local_dim is None or any(spatial[i].role != local_dim for i in shift)):
                 continue
             prefixes = [()]
-            if not shift and world in space.LOCALS and all(d.axis != a for d in spatial):
-                prefixes.append((ir.Digit(a, world, ir.LOCAL),))
+            if not shift and peers in space.LOCALS and (used == 1 or peers < world):
+                prefixes.append((ir.Digit(a, peers, ir.LOCAL),))
             for prefix in prefixes:
                 digits = spatial + prefix + (ir.Digit(a, n, ir.TIME[0], shift=shift),)
                 trial = moves.family(macro, digits, like=family)
                 if trial is not None and moves.legal(trial):
-                    edits[n, bool(shift), bool(prefix)][a in op.contract_axes][op.name] = replace(
+                    edits[n, bool(shift), bool(prefix), local_shift][a in op.contract_axes][op.name] = replace(
                         trial, op=op.name, kernel=family.kernel)
     for groups in edits.values():
         for subset in _subsets(groups):
             patch = {op: f for k in subset for op, f in groups[k].items()}
-            yield replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+            tiled = replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+            yield tiled
+            if not remote_inputs:
+                continue
+            # Keep the streamed alternative. Hoist only inputs crossing hosts and sliced by this time digit.
+            hoisted = {}
+            for name, family in patch.items():
+                op = moves.g.op_by_name(name)
+                routes = {t: "hoist" for t in op.inputs if t in remote_inputs
+                          and axis in ir.reads(moves.g, op, t) and family.route(t) == "stream"}
+                if routes:
+                    hoisted[name] = replace(family, routes=tuple(sorted((dict(family.routes) | routes).items())))
+            if hoisted:
+                yield replace(tiled, families=tuple(hoisted.get(f.op, f) for f in tiled.families))
 
 
 def _joins(case, program):
@@ -292,13 +314,14 @@ def _lift(parent, run, changed_axes, boundary):
     cost.schedule(run.nodes)
 
 def _sums(space, program):
-    """Keep a common input partition through a pointwise chain, then combine partial sums."""
+    """Propagate input partitions through a pointwise chain ending in a sum."""
     from proto.ir_study.common.check import _sum_chain
 
     cg, g = space.cg, space.case.g
     families = {f.op: f for f in program.families}
     choice = {**space.case.choice, **dict(program.choice)}
-    patches = {}
+    distributed = remote(range(prod(n for _, n in space.mesh)))
+    patches = defaultdict(dict)
     for group in cg.macros:
         if len(group.outputs) != 1 or not all(x in families for x in group.ops):
             continue
@@ -309,24 +332,29 @@ def _sums(space, program):
             continue
         if any(g.op_by_name(x).kind != "elementwise" for x in group.ops[:-1]):
             continue
-        incoming = {_spatial(families[choice[t]]) for t in group.inputs if choice.get(t) in families}
-        if len(incoming) != 1:
-            continue
-        digits, = incoming
-        if not any(d.axis in op.contract_axes for d in digits):
-            continue
         fused = {families[x].kernel for x in group.ops if families[x].kernel.startswith("group:")}
         if any(f.kernel in fused and f.op not in group.ops for f in families.values()):
             continue
-        patch = {}
-        for name in group.ops:
-            old = families[name]
-            if any(not is_spatial(d) for d in old.digits):
-                break
-            patch[name] = replace(old, digits=coarsen.member_digits(g, digits, name))
-        else:
-            if any(families[name] != f for name, f in patch.items()):
-                patches[group.name] = patch
-    for groups in _subsets(patches):
-        edits = {op: f for k in groups for op, f in patches[k].items()}
-        yield replace(program, families=tuple(edits.get(f.op, f) for f in program.families))
+        if any(not is_spatial(d) for name in group.ops for d in families[name].digits):
+            continue
+        incoming = dict.fromkeys(_spatial(families[choice[t]]) for t in group.inputs if choice.get(t) in families)
+        if not distributed and len(incoming) != 1:
+            continue
+        for digits in incoming:
+            if not any(d.axis in op.contract_axes for d in digits):
+                continue
+            update = {name: replace(families[name], digits=coarsen.member_digits(g, digits, name))
+                      for name in group.ops}
+            # Preserve the original cohort for agreeing inputs. A different
+            # layout must never overwrite a second proposal for the same group.
+            if any(families[name] != f for name, f in update.items()):
+                patches[None if len(incoming) == 1 else digits][group.name] = update
+            if distributed and all(update[name].digits == digits for name in group.ops):
+                alternate = dict(update)
+                alternate[op.name] = replace(update[op.name], merge="replicated")
+                if alternate != update:
+                    patches[digits, "replicated"][group.name] = alternate
+    for cohort in patches.values():
+        for groups in _subsets(cohort):
+            edits = {op: f for k in groups for op, f in cohort[k].items()}
+            yield replace(program, families=tuple(edits.get(f.op, f) for f in program.families))

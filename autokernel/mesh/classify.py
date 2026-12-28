@@ -118,7 +118,7 @@ def _attention_expression(op, roots):
         score, bias = other[0], sum(x.value for x in constants)
     mask = score if isinstance(score, Mask) else None
     if mask is not None:
-        if mask.col_axis != kaxis or mask.row_map != ("block", 0) or mask.col_map != ("block", 0):
+        if mask.col_axis != kaxis or mask.row_map != ("block", 0) or mask.col_map[0] != "block":
             return None
         score = mask.x
     scale, score = _scaled(score)
@@ -174,6 +174,10 @@ def _attention(g, op, roots, rename):
                 gqa=bool((set(q.axes) - set(k.axes)) & head_parts))
     if mask is not None and mask.window is not None:
         spec["window_size"] = mask.window
+    if mask is not None and mask.col_map[1]:
+        if mask.col_map[1] != g.axes[qaxis].size - g.axes[kaxis].size or mask.col_map[1] > 0:
+            return None
+        spec["key_position_start"] = mask.col_map[1]
     if not _matches(g, op, "attention", inputs, spec):
         return None
     return Match("attention", tuple(inputs), spec,

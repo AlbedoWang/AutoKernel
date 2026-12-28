@@ -34,7 +34,7 @@ from dataclasses import dataclass
 
 import torch
 
-from autokernel.kernel.expr import Binary, Cast, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, mul_factors
+from autokernel.kernel.expr import Binary, Cast, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, mul_factors, walk
 from autokernel.runtime.expression import TORCH_DT
 from proto.ir_study.common.builders import covers, ivs
 from proto.ir_study.common.cases import leaves
@@ -225,7 +225,7 @@ def plan_group(g, tasks, ext_in_keys, ext_out_keys, meta_per_task, layouts=((), 
     16-byte aligned)"""
     for t in tasks:
         op = g.op_by_name(t.op)
-        if op.kind == "scatter" and op.spec["fn"] == "index_copy" and op.spec["point"]:
+        if op.kind == "scatter" and op.spec["fn"] == "index_copy":
             continue
         if op.kind in CONTRACTING or not op.roots:
             raise NotImplementedError(f"{t.op}: not a contraction-free op with expression roots")
@@ -288,7 +288,9 @@ def plan_group(g, tasks, ext_in_keys, ext_out_keys, meta_per_task, layouts=((), 
             idx = typed(index)
             src = typed(update)
             shape = list(extents(g, state, reads[state]))
-            shape[dim] = 1
+            shape[dim] = math.prod(extents(g, index, reads[index]))
+            if not op.spec["point"] and tuple(shape) != extents(g, update, reads[update]):
+                raise ValueError(f"{op.name}: index_copy update does not match indexed region")
             var = gen.emit(f"torch.index_copy({dst}, {dim}, {idx}.reshape(-1), {src}.reshape({tuple(shape)}))")
             box = meta["writes"][o]
             made[(meta["classes"][o], box)] = (var, extents(g, o, box))
@@ -301,8 +303,9 @@ def plan_group(g, tasks, ext_in_keys, ext_out_keys, meta_per_task, layouts=((), 
             want = op_axes(g, op, o)
             if set(axes) != set(want):
                 raise NotImplementedError(f"{op.name}: expression axes {axes} vs output axes {want}")
-            if not axes:
-                raise NotImplementedError(f"{op.name}: a scalar output")
+            # An all-axis reduction returns a zero-dimensional tensor, with the same cast and copy contract.
+            if not axes and not any(isinstance(node, Tensor) for node in walk([root])):
+                raise NotImplementedError(f"{op.name}: a scalar literal output")
             var = _align(gen, var, list(axes), sizes, want)
             dt = TORCH_DT[g.tensors[o].dtype]
             var = gen.emit(f"{var}.to({_DT[dt]})")

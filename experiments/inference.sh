@@ -22,7 +22,7 @@ inference_baselines() {
     cd gpu
     source ./env.sh
     inference_devices "../$1"
-    export PYTHONPATH="$PWD/../inputs/ap:$PWD/../inputs/titan:$PWD/../inputs/mcore:$PYTHONPATH"
+    export PYTHONPATH="$PWD/src:$PWD/../inputs/ap:$PWD/../inputs/titan:$PWD/../inputs/mcore:$PYTHONPATH"
     sha256sum rotary.pt >rotary.sha256
     status=0
 }

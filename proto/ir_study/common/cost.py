@@ -45,6 +45,7 @@ Moves
                     all-gather of them covers the group (receivers may need a subset: a causal gather), message n x the
                     box, re-pack unless the boxes are consecutive rank blocks of the tensor's leading axis
                     (transfer.py:149-157)
+    p2p             profiled directed cross-host messages, with separate send and receive staging and local folds
     copy engine     node-local: per move its copies in the tensor's dense storage layout (ce_copies: the innermost
                     contiguous run as the row, nested axes merged, one 2-D copy per index of the others), each priced
                     by tables/<host>/peer_ce_2d.jsonl (ce_time; row width x bytes, measured as the harness's copies),
@@ -96,7 +97,8 @@ from proto.ir_study.common.builders import (_causal_square, cov_boxes, coverage,
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute, Merge, Move
 from proto.ir_study.common.signature import CONTRACTING
-from proto.ir_study.common.topology import collective_time, remote
+from proto.ir_study.common import p2p
+from proto.ir_study.common.topology import WORLD, collective_group, collective_time, p2p_time, remote
 
 REDUCING = ("nccl:reduce-scatter", "nccl:all-reduce")
 
@@ -225,7 +227,7 @@ class Blocks:
             if self.training and op.kind == "attention_bwd":
                 seconds = measured_time(gm, op, tiling, self.m, "fa3")
                 if seconds is None or "fa3" not in capable_impls(gm, op, tiling):
-                    raise ValueError(("missing FA3 backward", key))
+                    raise (Illegal if self.g.mesh.world > WORLD else ValueError)(("missing FA3 backward", key))
                 self._impls[key] = ("fa3", seconds)
                 return self._impls[key]
             best = (None, op_time(gm, op, tiling, self.m, self.tab))
@@ -251,11 +253,13 @@ class Blocks:
         g, m = self.g, self.m
         lop = library_op(g, op)
         flash = dispatch(g, op) == "flash"
+        start = op.spec.get("key_position_start", 0)
+        positions = tuple((lo + start, hi + start) for lo, hi in cols) if start else cols
         pieces = (_window_pieces(rows, cols, op.spec["window_size"]) if "window_size" in op.spec
-                  else _attention_interval_pieces(rows, cols, True, prefix=flash))
+                  else _attention_interval_pieces(rows, positions, True, prefix=flash))
         qa, ka = op.spec["query_axis"], op.spec["key_axis"]
         if not _regional(g, lop):
-            whole = visible_pairs(((0, g.axes[qa].size),), ((0, g.axes[ka].size),))
+            whole = visible_pairs(((0, g.axes[qa].size),), ((start, start + g.axes[ka].size),))
             pairs = sum(q * (q + 1) // 2 if diagonal else q * k for _, q, _, k, diagonal in pieces)
             return self._leaf(op, ext, (qa, ka)) * (pairs / whole) + len(pieces) * self.launch
         gm, tiling = self._tiling(op, ext, (qa, ka))
@@ -269,7 +273,7 @@ class Blocks:
             go, to = self._tiling(op, ext, (ka,))
             copies = sum(_attention_output_copy(go, layout_of(go, o, to, "out"), m) for o in op.outputs
                          if o in self.live and (complete or o in op.stats))
-        if complete and rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),):
+        if complete and not start and rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),):
             return sum(calls) + copies
         return _regional_time(gm, lop, tiling, m, flash, pieces, sum(hi - lo for lo, hi in rows), calls) + copies
 
@@ -284,7 +288,7 @@ class Blocks:
         if self.training:
             calls = [rows.get(piece_key(gm, op, tiling, n, k, d, "fa3")) for _, n, _, k, d in pieces]
             if None in calls or "fa3" not in capable_impls(gm, op, tiling):
-                raise ValueError(("missing FA3 forward", op.name, heads, pieces))
+                raise (Illegal if self.g.mesh.world > WORLD else ValueError)(("missing FA3 forward", op.name, heads, pieces))
             return "fa3", calls
         best = (None, [self._call(gm, op, lop, tiling, flash, p, heads) for p in pieces])
         for impl in capable_impls(gm, op, tiling)[1:]:
@@ -562,9 +566,24 @@ def _rank_blocks(g, t, pieces):
     return all(len(x) == 1 for x in iv) and all(x[0][1] == y[0][0] for x, y in zip(iv, iv[1:]))
 
 
-def _group(g, mesh, m, moves, idx, size, summed, move_time):
+def _p2p_pattern(case, moves, size):
+    """A phase-local parameter receiver cannot borrow a gradient or activation timing."""
+    first = moves[0]
+    if first.coverage is not None:
+        kind = "partial"
+    elif first.tensor in case.params or case.choice.get(first.tensor) in case.params:
+        kind = "parameter"
+    else:
+        kind = "value"
+    edges = [(mv.src, mv.dst, size(mv.box)) for mv in moves]
+    signature, peak, traffic = p2p.pattern(edges, WORLD)
+    return f"{kind}/{signature}", peak, traffic
+
+
+def _group(case, mesh, m, moves, idx, size, summed, move_time):
     """the Group of `moves` (plan task indices idx; one component), with CE and legal collective options.  size(box): the bytes a move carries; summed: the partials merge by a plain sum;
     move_time(move): seconds of the move's copy-engine copies (ce_time)"""
+    g = case.g
     t, step, partials = moves[0].tensor, moves[0].step, moves[0].coverage is not None
     launch = m.launch("graph")
     members = tuple(sorted({x for mv in moves for x in (mv.src, mv.dst)}))
@@ -586,6 +605,15 @@ def _group(g, mesh, m, moves, idx, size, summed, move_time):
         return stream_time(m, traffic) + launch
 
     nccl = {}
+    if not local and (not partials or summed) and all(size(mv.box) > 0 for mv in moves):
+        signature, peak, _ = _p2p_pattern(case, moves, size)
+        seconds = p2p_time(signature, peak)
+        if seconds is not None:
+            # This isolated table measures the complete Executor transfer, including staging.
+            # The reduction is a separate Merge node.
+            nccl["p2p"] = seconds
+            if not collective_group(members):
+                return Group(t, step, list(idx), members, n, "p2p", {"nccl:p2p": nccl["p2p"]}, {}, "nccl:p2p")
     single = all(len(bs) == 1 for bs in pair.values())
     if not partials and single and n > 1 and all(srcs[d] == 1 and dsts[d] == 1 for d in members):
         block = max(pair_bytes.values())
@@ -624,6 +652,11 @@ def _group(g, mesh, m, moves, idx, size, summed, move_time):
     if not options:
         raise Illegal(f"{t} step {step}: no collective for cross-node moves on {members}")
     chosen = "ce" if local else min(options, key=options.get)
+    # For a two-rank scatter, each rank can send just the peer's partial and
+    # complete the sum locally. Keep the native reduction as the base route.
+    if not local and n == 2 and "nccl:reduce-scatter" in options:
+        block = next(iter(pair_bytes.values()))
+        options["nccl:rotation"] = collective_time(m, "rotation", block, members) + 2 * stream(2 * block)
     return Group(t, step, list(idx), members, n, kind, options, dict(ce), chosen, move_s)
 
 
@@ -742,12 +775,23 @@ class _Run:
         if not self.serial and any(n.kind == "nccl" for n in self.nodes):
             self._overlap()
 
+    def _p2p(self, node):
+        moves = [self.tasks[i] for i in node.tasks]
+        return _p2p_pattern(self.case, moves, partial(nbytes, self.g, moves[0].tensor))
+
     def _wire(self, node):
         """One direction per member. Ring-equivalent payload, not an NCCL protocol or SM count."""
+        if node.name.startswith("nccl:p2p "):
+            return self._p2p(node)[1]
         first = self.tasks[node.tasks[0]]
         size = nbytes(self.g, first.tensor, first.box)
-        if node.kind == "ce" or node.name.startswith("nccl:rotation "):
+        if node.kind == "ce" or (self.mesh.world <= WORLD and node.name.startswith("nccl:rotation ")):
             return size
+        if self.mesh.world > WORLD and node.name.startswith(("nccl:rotation ", "nccl:all-reduce ")):
+            size = sum(nbytes(self.g, mv.tensor, mv.box) for j in node.tasks
+                       if (mv := self.tasks[j]).src == first.src and mv.dst == first.dst)
+            if node.name.startswith("nccl:rotation "):
+                return size
         n = len(node.res)
         if node.name.startswith("nccl:all-reduce "):
             return 2 * size * (n - 1) / n
@@ -769,7 +813,8 @@ class _Run:
         extra, wire, traffic, classes = Counter(), {}, {}, {}
         offnode = {i for i, node in enumerate(self.nodes)
                    if node.kind == "nccl" and remote(tuple(d for _, d in node.res))}
-        for queue in events.values():
+        batches = {i: self._p2p(self.nodes[i])[2] for i in offnode if self.nodes[i].name.startswith("nccl:p2p ")}
+        for rank, queue in events.items():
             active, delay, prev = {}, Counter(), 0.
             for at, start, engine, k in sorted(queue):
                 dt = at - prev
@@ -778,6 +823,10 @@ class _Run:
                     comm = active["nccl"]
                     comp = active.get("compute")
                     for e, i in active.items():
+                        if i in batches:
+                            # One NCCL access plus one staging read and write per byte on this rank.
+                            traffic[i] = min(1., 3 * batches[i][rank] / (hbm * self.nodes[i].dur))
+                            continue
                         if i in traffic:
                             continue
                         n = self.nodes[i]
@@ -794,6 +843,14 @@ class _Run:
                         traffic[i] = min(1., size / (hbm * n.dur))
                     load = sum(traffic[i] for i in active.values())
                     for e, i in active.items():
+                        # For a competing GEMM, charge the later operation for waiting to start.
+                        # Use the observed interval only once. No blanket multiplier for dependent sends.
+                        if comm in batches and comp is not None and self.nodes[comp].kind == "compute":
+                            if self.g.op_by_name(self.tasks[self.nodes[comp].tasks[0]].op).kind == "einsum":
+                                later = comm if self.nodes[comm].start >= self.nodes[comp].start else comp
+                                if i == later:
+                                    delay[i] += dt
+                                    continue
                         pressure = max(1., load)
                         if e != "compute" and comm not in offnode:
                             peer = max((wire[j] for q, j in active.items() if q.startswith("copy")), default=0.)
@@ -859,7 +916,7 @@ class _Run:
                 if self.blocks.carried(op, out, cov):           # in its value's state: moved with it
                     size, move_time = (lambda box: 0), (lambda mv: 0.0)
             for comp in _components([(i, self.tasks[i]) for i in idx]):
-                grp = _group(g, self.mesh, m, [self.tasks[i] for i in comp], comp, size, summed, move_time)
+                grp = _group(self.case, self.mesh, m, [self.tasks[i] for i in comp], comp, size, summed, move_time)
                 self._emit(grp)
                 groups.append(grp)
         return groups
@@ -904,6 +961,10 @@ class _Run:
             target = trial.nodes[remap[i]]
             if i < self.nkernels:
                 target.deps = deps
+                # Mandatory cross-host collectives may have inflated the baseline.
+                # Each trial charges contention once on its own queue order.
+                if self.mesh.world > WORLD:
+                    target.dur = self.solo[i]
             else:
                 target.deps.update(deps)
         for i, terms in self.fold_terms.items():
@@ -1160,6 +1221,19 @@ def price(case, plan, m, tab, blocks=None, realized=None) -> Report:
     if realized is not None:
         return _Run(case, plan, blocks, realized).report()
     return _select(case, plan, blocks).report()
+
+
+def _native_routes(groups):
+    """Keep required P2P, but offer the native implementation of every optional transfer."""
+    routes = {}
+    for group in groups:
+        if "nccl:p2p" not in group.options or len(group.options) == 1:
+            continue
+        # The two-rank partial exchange is an alternative to the native reduce-scatter.
+        native = [opt for opt in group.options if opt != "nccl:p2p"
+                  and not (opt == "nccl:rotation" and "nccl:reduce-scatter" in group.options)]
+        routes[tuple(sorted(group.moves))] = min(native, key=group.options.get)
+    return routes
 
 
 def _collectives(groups):

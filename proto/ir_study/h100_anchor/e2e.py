@@ -1,9 +1,11 @@
-"""Full-layer IR C search, plan freeze and checked execution on one H100x8 node."""
+"""Full-layer IR C search and freeze on H100 meshes, with direct single-host replay."""
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
+import pickle
 import subprocess
 import sys
 import time
@@ -13,6 +15,7 @@ from pathlib import Path
 from autokernel import paths
 from autokernel.mesh.ir import Mesh
 from autokernel.price.machine import load
+from proto.ir_study.common.builders import covers
 from proto.ir_study.common.cases import BATCH, CONFIGS, SEARCH_MESHES, WORLD, case, mesh_name
 from proto.ir_study.common.cost import nbytes, price
 from proto.ir_study.common.plan import Box, Move
@@ -65,6 +68,13 @@ def _check(path, cs, mesh):
                 sizes[rank] += nbytes(cs.g, w, box)
             if any(size * world != nbytes(cs.g, w, Box()) for size in sizes):
                 raise ValueError(f"{w} is not evenly sharded: {sizes}")
+        elif world > WORLD:
+            places = plan.inputs[w]
+            shards = {box for _, box in places}
+            if (len(places) != world or len(dict(places)) != world or len(shards) < 2
+                    or not covers(cs.g, list(shards), Box())
+                    or any(nbytes(cs.g, w, b) * len(shards) != nbytes(cs.g, w, Box()) for b in shards)):
+                raise ValueError(f"{w} is not evenly partitioned across at least two shards")
     if sorted(i for node in s1["nodes"] for i in node["tasks"]) != list(range(len(plan.tasks))):
         raise ValueError("schedule does not partition the plan tasks")
     if world > WORLD:
@@ -77,7 +87,7 @@ def _check(path, cs, mesh):
     print("selected", "choice", dict(program.choice), "time", [f.op for f in program.families if timed(f.digits)])
 
 
-def _search(out, name, mesh):
+def _search(out, name, mesh, layers=4):
     start = time.monotonic()
     cs = case(name, "full", mesh)
     ex = cs.g.extraction
@@ -85,8 +95,8 @@ def _search(out, name, mesh):
         raise ValueError("expected an extracted e-graph")
     print("source", cs.model, BATCH[cs.model], CONFIGS[cs.model]["full"], mesh, "h100x8")
     if Mesh(mesh).world > WORLD:
-        path = Path(profile.__file__)
-        print("offline RoCE proxy", WORLD, "ranks per host", hashlib.sha256(path.read_bytes()).hexdigest(), path)
+        path = profile
+        print("measured EFA", WORLD, "ranks per host", hashlib.sha256(path.read_bytes()).hexdigest(), path)
     tables = Path(paths.table("h100", "leaf_measured")).parent
     for path in [Path(paths.machine_json("h100x8")), Path(paths.subgroup_table("h100x8")),
                  *sorted(tables.glob("*.jsonl"))]:
@@ -96,7 +106,9 @@ def _search(out, name, mesh):
     m, tab = load("h100x8")
     cg = coarsen(cs)
     if cs.paired:
-        record = plans._training_plan(SpatialSpace(cg, mesh, m, tab), 4, "winner")
+        with gzip.open(out / "case.pkl.gz", "xb") as f:
+            pickle.dump(cs, f, protocol=5)
+        record = plans._training_plan(SpatialSpace(cg, mesh, m, tab), layers, "winner")
     else:
         candidates = (_inference_plan(SpatialSpace(group, mesh, m, tab)) for group in _reduction_partitions(cg))
         record = min(candidates, key=lambda r: r["s1"]["makespan"])

@@ -1,1 +1,1 @@
-../../1b/training/eval.sh
+../../training/eval.sh

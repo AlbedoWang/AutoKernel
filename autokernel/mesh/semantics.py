@@ -368,7 +368,8 @@ def expr_of(g, op):
         if cap:
             s = Const(float(cap)) * tanh(s * Const(1.0 / float(cap)))
         if op.spec.get("causal", False):
-            s = Mask(s, qax, kax, window=op.spec.get("window_size"))
+            s = Mask(s, qax, kax, col_map=("block", op.spec.get("key_position_start", 0)),
+                     window=op.spec.get("window_size"))
         if op.spec.get("norm", "softmax") == "sigmoid":
             p = sigmoid(s + Const(float(op.spec.get("sigmoid_bias", 0.0))))
             env[op.outputs[0]] = rsum(kax, p * v)

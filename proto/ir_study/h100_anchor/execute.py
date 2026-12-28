@@ -68,6 +68,7 @@ from dataclasses import dataclass, field, replace
 import torch
 import torch.distributed as dist
 
+from proto.ir_study.common.cases import WORLD
 from proto.ir_study.common.builders import _causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box, \
     merge_ivs, needed, project, union_box, union_cov
 from proto.ir_study.common.cases import leaves
@@ -480,6 +481,17 @@ class Executor:
                     p.buf = self.L.state(p, [(p.tensor, torch.float32), (case.class_of[stat], torch.float32)])
                 else:
                     p.buf = self.L.state(p, [(p.tensor, self.dtypes[p.tensor])])
+        # Only a terminal, rank-local fold may consume a private receive buffer.
+        self.private_receives = {}
+        self.local_folds = set()
+        if world > WORLD:
+            other = set()
+            for j, reads in self.rp.reads.items():
+                local = isinstance(plan.tasks[j], Merge) and self.rp.writes[j][0].cov is None
+                for p, _ in reads:
+                    if p.received and p.cov is not None:
+                        (self.local_folds if local else other).add(p.maker)
+            self.local_folds.difference_update(other)
         self.check_deps()
         self.replica_moves = {i for gr in s1["groups"] if gr["chosen"] == "ce" and "nccl:all-reduce" in gr["options"]
                               for i in gr["moves"]}
@@ -505,6 +517,8 @@ class Executor:
         for k, nd in enumerate(self.s1["nodes"]):
             if nd["kind"] != "compute" or len(nd["tasks"]) < 2:
                 continue
+            if self.world > WORLD and all(g.op_by_name(plan.tasks[j].op).kind == "einsum" for j in nd["tasks"]):
+                continue  # matrix products are realized directly by the training stack
             members = sorted(nd["tasks"], key=lambda i: (plan.tasks[i].step, i))
             mset = set(members)
             for i in members:
@@ -553,6 +567,8 @@ class Executor:
         self.arena, self.peer_arena, self.symm = arena, peer_arena, symm
 
     def tensor(self, tl, dev):
+        if dev == self.rank and id(tl) in self.private_receives:
+            return self.private_receives[id(tl)]
         base = self.arena if dev == self.rank else self.peer_arena[dev]
         return base.narrow(0, tl.offset, tl.nbytes).view(tl.dtype).view(tl.shape)
 
@@ -662,6 +678,8 @@ class Executor:
         self.remote = defaultdict(set)
         per_dev, self.flag_of = Counter(), {}
         for k, p, src, dst in self._remote_edges():
+            if src // symm.world != dst // symm.world:
+                raise ValueError(("remote flag dependency", k, p, src, dst))
             key = dst, p, src
             if key not in self.flag_of:
                 self.flag_of[key] = per_dev[dst]
@@ -785,7 +803,9 @@ class Executor:
             grp = next(gr for gr in self.s1["groups"] if gr["moves"][0] in nd["tasks"])
             members = sorted(grp["members"])
             pg = self.pgs[tuple(members)]
-            if grp["chosen"] in ("nccl:all-to-all", "nccl:rotation"):
+            if grp["chosen"] == "nccl:p2p":
+                self._p2p(pg, nd["tasks"])
+            elif grp["chosen"] in ("nccl:all-to-all", "nccl:rotation"):
                 self.all_to_all(members, pg, nd["tasks"])
             elif grp["chosen"] == "nccl:all-gather":
                 self.all_gather(members, pg, nd["tasks"])
@@ -914,7 +934,7 @@ class Executor:
             if meta and partial and op.spec.get("causal"):
                 lop = replace(lop, spec=dict(lop.spec, causal=_causal_square(g, op, c.region)))
             res = lib._run_bound_op(gm, lop, ins, outs, meta=meta)
-        elif all(a is None or ivs(g, c.region, a) == ((0, g.axes[a].size),)
+        elif not op.spec.get("key_position_start") and all(a is None or ivs(g, c.region, a) == ((0, g.axes[a].size),)
                  for a in (op.spec["query_axis"], op.spec["key_axis"])):
             res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), omit_lse=not any(
                 o in self.blocks.live for o in op.stats)))
@@ -982,6 +1002,10 @@ class Executor:
                 dst = self.view(tl, dev, box)
                 if dst is not None:
                     # Other ranks may still be pulling the unmodified local contribution.
+                    if self.world > WORLD and dst.dtype == torch.bfloat16 and len(others) > 1:
+                        # Round once after reducing all contributions to a completed tensor.
+                        torch.sum(torch.stack([acc[0], *others]), dim=0, out=dst)
+                        return
                     torch.add(acc[0], others[0], out=dst)
                     for x in others[1:]:
                         dst.add_(x)
@@ -1220,9 +1244,78 @@ class Executor:
             if mv.dst == r:
                 self.reduced_away.add(id(self.rp.writes[i][0]))
 
+    def _p2p(self, pg, idx):
+        """Pack like-shaped sends together and land dense partials in their own Merge buffers."""
+        from proto.ir_study.common.p2p import exchange
+
+        messages, receives, sends = [], [], defaultdict(list)
+        for i in idx:
+            mv = self.plan.tasks[i]
+            if mv.src == self.rank:
+                if mv.coverage is None:
+                    tile = self.static.tile(self.rank, mv.tensor, mv.box)
+                else:
+                    (source, _), = self.rp.reads[i]
+                    tile, = source.buf
+                view = self.read(tile, self.rank, mv.box)
+                sends[view.dtype, view.shape].append((len(messages), view))
+                buf = None
+            elif mv.dst == self.rank:
+                buf = None
+                if i in self.local_folds:
+                    target, = self.rp.writes[i][0].buf
+                    shape = self.dense_shape(mv.tensor, mv.box)
+                    if tuple(shape) == tuple(target.shape) and target.dtype == self.dtypes[mv.tensor]:
+                        if id(target) not in self.private_receives:
+                            self.private_receives[id(target)] = torch.empty(shape, dtype=target.dtype, device=self.arena.device)
+                        buf = self.private_receives[id(target)]
+                if buf is None:
+                    buf = torch.empty(self.dense_shape(mv.tensor, mv.box), dtype=self.dtypes[mv.tensor],
+                                      device=self.arena.device)
+                    receives.append((i, mv, buf))
+            else:
+                continue
+            messages.append((mv.src, mv.dst, buf))
+        for group in sends.values():
+            indices, views = zip(*group)
+            if len(group) == 1:
+                buffers = (views[0].clone(memory_format=torch.contiguous_format),)
+            else:
+                buffers = torch.stack(views).unbind()
+            for k, buf in zip(indices, buffers, strict=True):
+                src, dst, _ = messages[k]
+                messages[k] = src, dst, buf
+        exchange(pg, self.rank, messages)
+        for i, mv, buf in receives:
+            if mv.coverage is not None:
+                target, = self.rp.writes[i][0].buf
+                self.write(target, mv.box, buf)
+            else:
+                box = self._received(i)
+                if box is not None:
+                    self.write(self.L.tile(self.rank, mv.tensor, box), box,
+                               self.restrict(mv.tensor, buf, mv.box, box))
+
     def all_to_all(self, members, pg, idx):
         """Equal-block exchange, or a rotation with one nonempty split per sender and receiver."""
         r = self.rank
+        if self.plan.tasks[idx[0]].coverage is not None:
+            # Send the peer's slice of a partial, keeping the original Merge.
+            if len(members) != 2 or len(idx) != 2:
+                raise ValueError("partial exchange requires a single peer")
+            send_id, = (i for i in idx if self.plan.tasks[i].src == r)
+            recv_id, = (i for i in idx if self.plan.tasks[i].dst == r)
+            (src, box), = self.rp.reads[send_id]
+            dst, = self.rp.writes[recv_id]
+            source, = src.buf
+            target, = dst.buf
+            # Use ordinary CUDA storage for EFA even when the source is symmetric.
+            data = self.read(source, r, box).clone(memory_format=torch.contiguous_format).view(-1)
+            out = torch.empty_like(data)
+            splits = [0 if d == r else data.numel() for d in members]
+            dist.all_to_all_single(out, data, splits, splits, group=pg)
+            self.write(target, dst.box, out.view(self.dense_shape(dst.tensor, dst.box)))
+            return
         send = {self.plan.tasks[i].dst: self.plan.tasks[i] for i in idx if self.plan.tasks[i].src == r}
         recv = {self.plan.tasks[i].src: i for i in idx if self.plan.tasks[i].dst == r}
         t = self.plan.tasks[idx[0]].tensor
@@ -1230,7 +1323,11 @@ class Executor:
         outputs = [math.prod(self.dense_shape(t, self.plan.tasks[recv[d]].box)) if d in recv else 0 for d in members]
         chunks = [self.read(self.static.tile(r, t, send[d].box), r, send[d].box).reshape(-1)
                   for d in members if d in send]
-        sbuf = torch.cat(chunks) if len(chunks) > 1 else chunks[0].contiguous()
+        # Use an ordinary packed CUDA allocation for cross-host NCCL sends, including a single split.
+        if len(chunks)>1 or min(members)//self.symm.world != max(members)//self.symm.world:
+            sbuf = torch.cat(chunks)
+        else:
+            sbuf = chunks[0].contiguous()
         rbuf = torch.empty(sum(outputs), dtype=self.dtypes[t], device="cuda")
         dist.all_to_all_single(rbuf, sbuf, outputs, inputs, group=pg)
         for src, block in zip(members, rbuf.split(outputs), strict=True):
@@ -1353,7 +1450,7 @@ def main():
                     help="allow plans of the frozen sub-layers C2 / C5 (CLAUDE.md, Hard Scope Gate)")
     args = ap.parse_args()
     from autokernel.mesh.ir import Mesh
-    from proto.ir_study.common.cases import WORLD, case
+    from proto.ir_study.common.cases import case
     case_name, mesh = target_of(args.plans, args.legacy_sublayer_override)
     if Mesh(mesh).world > WORLD:
         ap.error("multi-node plans are search-only")
@@ -1483,10 +1580,11 @@ def main():
                 else:
                     op, = (o for o in cs.traced.ops if t in o.outputs and o.kind == "scatter")
                     state, index, _ = op.inputs
-                    slot = int(values[index].item())
+                    slots = values[index].reshape(-1).long()
                     dim = op.spec["dim"]
-                    assert slot == full.size(dim) - 1
-                    metrics[t + "_last"] = rel_error(full.select(dim, slot), expected.select(dim, slot))
+                    slot = full.size(dim) - slots.numel()
+                    assert torch.equal(slots, torch.arange(slot, full.size(dim)))
+                    metrics[t + "_last"] = rel_error(full.index_select(dim, slots), expected.index_select(dim, slots))
                     prefix = values[state].narrow(dim, 0, slot).bfloat16().float()
                     assert torch.equal(full.narrow(dim, 0, slot), prefix), (rank, t)
             errors = [None] * world
@@ -1530,6 +1628,8 @@ def main():
             row.update(harness.time_graph(_Timed(gr, s1["makespan"] * 1e6), n_replays=args.replays,
                                           trials=args.trials, warm=3, samples=samples))
             row["samples_ms"] = samples
+            if not args.no_check:
+                print("post check", check(), flush=True)
             ge = capture(ex.empty)
             row["empty"] = harness.time_graph(_Timed(ge, 10.0), n_replays=args.replays, trials=args.trials, warm=3)
             del ge

@@ -110,12 +110,20 @@ def time_graph(interp: Interpreter, n_replays=None, trials=5, warm=3, *, samples
     for _ in range(trials):
         dist.barrier()
         a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        start = time.perf_counter()
         a.record()
         for _ in range(n):
             interp.replay()
         b.record()
         b.synchronize()
-        res.append(agree(a.elapsed_time(b) / n))
+        wall = (time.perf_counter() - start) * 1e3 / n
+        elapsed = a.elapsed_time(b) / n
+        res.append(agree(elapsed))
+        if samples is not None:
+            times = [None] * dist.get_world_size()
+            dist.all_gather_object(times, (elapsed, wall))
+            if not dist.get_rank():
+                print("rank milliseconds (event,wall)", json.dumps(times), flush=True)
     if samples is not None:
         samples.extend(res)
     res.sort()

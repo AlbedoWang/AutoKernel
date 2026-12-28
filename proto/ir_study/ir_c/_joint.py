@@ -1,18 +1,20 @@
 """Price the actual multi-layer schedule and jointly select lowered programs and bounded queue orders."""
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import replace
 from graphlib import TopologicalSorter
 from itertools import combinations, product
 from math import prod
 
+import os
 import gurobipy as gp
 
+from autokernel.price.leaf import ATTN_Q_TILE
 from proto.ir_study.common import cost
-from proto.ir_study.common.topology import collective_time, remote
+from proto.ir_study.common.topology import collective_time, p2p_time, remote
 from proto.ir_study.common.plan import Compute, Move
 from proto.ir_study.h100_anchor.execute import axis_map, ivs, project
 from proto.ir_study.h100_anchor.plans import report_json
-from proto.ir_study.h100_anchor.stack import Stack, _fill_gaps
+from proto.ir_study.h100_anchor.stack import Stack, _direct_exchanges, _fill_gaps, _reuse
 from proto.ir_study.ir_c._queues import _decode, _endpoints, _phase
 
 
@@ -39,7 +41,7 @@ def _partition(run, output):
     return phases, loads
 
 
-def _physical(run, phases, loads):
+def _physical(run, phases, loads, layers):
     """Price materialized layout copies and the actual phase-local receivers used by the executor."""
     g, blocks = run.g, run.blocks
     world = prod(dict(run.plan.mesh).values())
@@ -61,8 +63,15 @@ def _physical(run, phases, loads):
     for node in nodes:
         if node.kind != "nccl":
             continue
+        # Overlap a host-local group with EFA, without changing the serialized plan.
+        if not run.serial and remote(tuple(d for _, d in node.res)):
+            node.res = tuple(("efa", d) for _, d in node.res)
         n = len(node.res)
         first = run.tasks[node.tasks[0]]
+        if (node.res[0][0] == "efa" and node.name.startswith("nccl:rotation ") and first.coverage is None
+                and len({run.tasks[j].tensor for j in node.tasks}) == 1):
+            # The unbundled exchange packs even a single remote send into ordinary CUDA storage.
+            node.dur += stream(2 * run._wire(node))
         if node.name.startswith("nccl:all-gather ") and first.tensor in run.case.params:
             # A lookahead receiver is double-buffered and cannot alias the permanent send buffer.
             scatter = Counter()
@@ -72,6 +81,13 @@ def _physical(run, phases, loads):
             held = run._wire(node) * n / (n - 1)
             members = tuple(d for _, d in node.res)
             node.dur = collective_time(blocks.m, "all_gather", round(held), members) + max(scatter.values())
+
+    for k, direct in _direct_exchanges(executor) if remote(range(world)) else ():
+        node = nodes[k]
+        size = run._wire(node)
+        node.dur = _collective_time(blocks.m, node, size)
+        if not direct:
+            node.dur += stream(2 * size) + (len(node.tasks) // 2 - 1) * blocks.launch
 
     for active in phases:
         for k in sorted(active):
@@ -99,6 +115,11 @@ def _physical(run, phases, loads):
             node.dur += sum(stream(2 * size) for size in packs.get(k, ()))
     for k, count in executor._flag_launches().items():
         nodes[k].dur += count * blocks.launch
+    retained, fixed = _reuse(executor, layers)
+    if retained:
+        loads[1] = {k for k in loads[1] if run.tasks[nodes[k].tasks[0]].tensor not in retained}
+    for k in fixed:
+        nodes[k].dur = 0.
     return nodes, sizes
 
 
@@ -114,6 +135,7 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
     """Compute queue-service constraints and the HBM traffic of overlapping peer transfers in microseconds."""
     work, traffic, link = Counter(), Counter(), Counter()
     payload_time, packing = Counter(), Counter()
+    release = {}
     m = run.blocks.m
     active = phases[side] | (loads[following] if following is not None else set())
     for k, stage in ([(i, following) for i in sorted(active)] + ([(i, side) for i in sorted(loads[side])] if cold else [])):
@@ -128,17 +150,34 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                     traffic[resource] += size * 1e6 / m.memories["hbm"].peak
                     link[resource] += size * 1e6 / m.movers["peer_ce"].curve.peak
         elif node.kind == "nccl" and not run.serial:
-            payload = run._wire(node)
-            library = _collective_time(m, node, payload)
+            if node.name.startswith("nccl:p2p "):
+                signature, payload, per_rank = run._p2p(node)
+                library = p2p_time(signature, payload)
+                if library is None:
+                    raise ValueError(("missing P2P measurement", signature, payload))
+            else:
+                per_rank = None
+                payload = run._wire(node)
+                library = _collective_time(m, node, payload)
             local = not remote(tuple(d for _, d in node.res))
+            if not local:
+                release[k] = min(library, run.blocks.launch)
             for resource in node.res:
+                if per_rank is not None:
+                    # The call is group-wide. Staging and NCCL memory traffic depend on the local messages.
+                    traffic[resource] += 3 * per_rank[resource[1]] * 1e6 / m.memories["hbm"].peak
+                    continue
                 traffic[resource] += 2 * payload * 1e6 / m.memories["hbm"].peak
                 if local:
                     wire = payload * 1e6 / m.movers["peer_ce"].curve.peak
                     link[resource] += wire
                     payload_time[resource[1]] += min(wire, library * 1e6)
                 # Send concatenation, receive copies and any final local fold share the GPU with compute.
-                packing[resource[1]] += max(0., node.dur - library) * 1e6
+                extra = max(0., node.dur - library) * 1e6
+                if local:
+                    packing[resource[1]] += extra
+                else:
+                    traffic[resource] += extra
     lines = {(1., 0.)}
     if payload_time:
         # Use the machine's NCCL proxy (leaf.contention) for the link-active part, excluding launches and packing.
@@ -170,7 +209,7 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
             # In mixed queues use the larger of the two NCCL pressures, counting the overlap only once.
             traffic["nccl", d] = packing[d] + max(traffic["nccl", d], lost)
     for d in sorted(d for engine, d in work if engine == "compute"):
-        queues = [r for r in (("copy", d), ("copy_src", d), ("nccl", d)) if work[r] > 0]
+        queues = [r for r in (("copy", d), ("copy_src", d), ("nccl", d), ("efa", d)) if work[r] > 0]
         if work["nccl", d]:
             lines.add((0., link["nccl", d] + max(link["copy", d], link["copy_src", d])))
         # Over a span t, two queues busy for c and q overlap for at least c + q - t.
@@ -196,7 +235,22 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
         else:
             incoming_end = max((n.finish for n in _window(nodes, loads[following])[1]), default=0.) * 1e6
             floor = max([incoming_end] + [active_work[r] + t for r, t in incoming.items()])
-    return floor, sorted(lines)
+    # Model admission separately from ongoing service. The launch of a new
+    # communication kernel may have to wait out a full wave of attention.
+    occupied = set()
+    if any(e == "efa" for e, _ in work):
+        for k in phases[side]:
+            if nodes[k].kind != "compute":
+                continue
+            task = run.tasks[nodes[k].tasks[0]]
+            op = run.g.op_by_name(task.op)
+            if op.kind in ("attention", "attention_bwd"):
+                q = op.inputs[0]
+                box = project(run.g, op, task.region, q)
+                rows = prod(sum(h-l for l,h in ivs(run.g, box, a)) for a in cost.leaves(run.g, q)[:-1])
+                if rows >= ATTN_Q_TILE * m.gpu.sms:
+                    occupied.add(k)
+    return floor, sorted(lines), occupied, release
 
 
 def _window(nodes, active):
@@ -228,11 +282,35 @@ def _total(spans, layers):
 
 
 def _charge(t, envelope):
-    floor, lines = envelope
+    floor, lines, _, _ = envelope
     return max(a * max(t, floor) + b for a, b in lines)
 
 
 _REGIONS = ((0, 0, False), (0, 1, False), (1, 1, False), (1, None, False), (0, 0, True))
+
+
+def _admit(nodes, deps, slots, occupied, release):
+    """A previously issued EFA kernel can progress during a full wave of attention."""
+    if not occupied:
+        return max(t + nodes[k].dur for k, t in slots.items())
+    free, finish = Counter(), {}
+    windows = defaultdict(list)
+    for k in sorted(occupied, key=slots.get):
+        windows[nodes[k].res[0][1]].append(k)
+    for k in sorted(slots, key=lambda k: (slots[k], nodes[k].order)):
+        node = nodes[k]
+        start = max(slots[k], max(free[r] for r in node.res),
+                    max((finish[p] for p in deps[k]), default=0.))
+        if k in release:
+            for _, d in node.res:
+                for a in windows[d]:
+                    end = finish.get(a, slots[a] + nodes[a].dur)
+                    if end - nodes[a].dur < start + release[k] and start < end:
+                        start = end
+        finish[k] = start + node.dur
+        for r in node.res:
+            free[r] = finish[k]
+    return max(finish.values())
 
 
 def _score(nodes, phases, loads, regions, layers):
@@ -244,14 +322,51 @@ def _score(nodes, phases, loads, regions, layers):
         deps = {i: nodes[i].deps & active for i in active | upcoming}
         acquire = {k: sorted(nodes[k].deps & loads[side]) for k in active} if cold else None
         slots, current = _fill_gaps(raw, deps, active, upcoming, acquire)
-        finish = max(t + nodes[k].dur for k, t in slots.items())
+        finish = _admit(nodes, deps, slots, *envelope[2:])
         times.append(_charge((finish - min([0., *current.values()])) * 1e6, envelope))
     return _total(times, layers)
 
 
+def _early_sends(nodes, controls, phases, loads, regions, layers):
+    """Price earlier releases of independent collective operands before CTA-heavy attention."""
+    best = _score(nodes, phases, loads, regions, layers)
+    occupied = set.union(*(r[2] for r in regions))
+    for active in phases:
+        if not active & occupied:
+            continue
+        parents = {k: nodes[k].deps & active for k in active}
+        for i, j in controls:
+            if i in active and j in active:
+                parents[j].add(i)
+        targets = defaultdict(set)
+        for k in sorted(active):
+            if nodes[k].res[0][0] == "efa":
+                targets[nodes[k].name].add(k)
+        for group in targets.values():
+            early, todo = set(group), list(group)
+            while todo:
+                needed = parents[todo.pop()] - early
+                todo.extend(needed)
+                early.update(needed)
+            if early & occupied:
+                continue
+            original = sorted(active, key=lambda k: nodes[k].order)
+            ranks = [nodes[k].order for k in original]
+            candidate = sorted(original, key=lambda k: k not in early)
+            for k, order in zip(candidate, ranks, strict=True):
+                nodes[k].order = order
+            value = _score(nodes, phases, loads, regions, layers)
+            if value < best:
+                best = value
+            else:
+                for k, order in zip(original, ranks, strict=True):
+                    nodes[k].order = order
+    return best
+
+
 def _candidate(model, index, run, layers, boundary, radius):
     phases, loads = _partition(run, boundary[0])
-    nodes, sizes = _physical(run, phases, loads)
+    nodes, sizes = _physical(run, phases, loads, layers)
     regions = [_region(run, nodes, sizes, phases, loads, *region) for region in _REGIONS]
     controls = list(_endpoints(run, *boundary))
     parts, solutions = [], []
@@ -293,18 +408,23 @@ def _candidate(model, index, run, layers, boundary, radius):
     model.addConstr(end >= _total(service, layers))
 
     def realize():
-        original = _score(nodes, phases, loads, regions, layers)
+        def price_order():
+            if any(r[2] for r in regions):
+                return _early_sends(nodes, controls, phases, loads, regions, layers)
+            return _score(nodes, phases, loads, regions, layers)
+
+        original = price_order()
+        before = [n.order for n in nodes]
         order = sorted(set.union(*loads), key=lambda k: nodes[k].order)
         for (mapping, subset, guard), solution in zip(parts, solutions, strict=True):
             ids = list(mapping)
             order.extend(ids[j] for j in _decode(subset, run.tasks, guard, solution))
         for pos, k in enumerate(order):
             nodes[k].order = (pos, k)
-        trial = _score(nodes, phases, loads, regions, layers)
-        if trial <= original:
-            for node, scheduled in zip(run.nodes, nodes, strict=True):
-                node.order = scheduled.order
-            cost.schedule(run.nodes)
+        trial = price_order()
+        for node, old, scheduled in zip(run.nodes, before, nodes, strict=True):
+            node.order = scheduled.order if trial <= original else old
+        cost.schedule(run.nodes)
         return min(trial, original)
 
     return end, lower, upper, realize
@@ -315,7 +435,8 @@ def _schedule(runs, layers, boundary, *, radius=3, time_limit=120, threads=6):
     if not runs or layers < 3 or radius < 0:
         raise ValueError("need a nonempty shortlist, at least three layers and a nonnegative queue radius")
     with gp.Model("stack") as model:
-        model.Params.Threads = threads
+        cross_host = remote(range(prod(dict(runs[0].plan.mesh).values())))
+        model.Params.Threads = len(os.sched_getaffinity(0)) if cross_host else threads
         model.Params.TimeLimit = time_limit
         model.Params.MIPGap = 1e-8
         model.Params.IntFeasTol = 1e-8

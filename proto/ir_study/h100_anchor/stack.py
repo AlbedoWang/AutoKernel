@@ -1,4 +1,4 @@
-"""Replay a training Plan on consecutive layers. Only the current and incoming nonlocal parameters are live."""
+"""Replay the decoder stack with per-step reuse of compatible remote parameter tiles."""
 import copy
 import math
 from bisect import insort
@@ -11,6 +11,7 @@ import torch.distributed as dist
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.cost import Node, nbytes, schedule
 from proto.ir_study.common.plan import Compute, Move
+from proto.ir_study.common.topology import remote
 from proto.ir_study.h100_anchor.execute import (
     WAIT_VALUE_32, WRITE_VALUE_32, Executor, intersect, ivs, make_box, mem_ops, merge_ivs, project,
 )
@@ -124,8 +125,161 @@ def _matrix_view(x, axes, rows, cols):
     return result if (a == 1 and b >= m) or (b == 1 and a >= n) else None
 
 
+def _direct_exchanges(ex):
+    """Private peer partials can be produced into and consumed from ordinary NCCL buffers."""
+    users = defaultdict(set)
+    for j, task in enumerate(ex.plan.tasks):
+        if isinstance(task, Move):
+            for piece, _ in ex.rp.reads[j]:
+                for tile in piece.buf or ():
+                    users[id(tile)].add(ex.node_of[j])
+    for k, node in enumerate(ex.s1["nodes"]):
+        js = node["tasks"]
+        if (not node["name"].startswith("nccl:rotation ") or len(node["res"]) != 2
+                or not remote([d for _, d in node["res"]]) or ex.plan.tasks[js[0]].coverage is None):
+            continue
+        direct = len(js) == 2
+        for j in js:
+            (src, box), = ex.rp.reads[j]
+            dst, = ex.rp.writes[j]
+            if (len(src.buf) != 1 or len(dst.buf) != 1 or users[id(dst.buf[0])]
+                    or users[id(src.buf[0])] != {k} or not isinstance(ex.plan.tasks[src.maker], Compute)):
+                break
+            tile = src.buf[0]
+            direct &= all(ivs(ex.g, box, a) == intervals
+                          for a, intervals in zip(tile.axes[1:], tile.atoms[1:], strict=True))
+            direct &= len(ivs(ex.g, box, tile.axes[0])) == 1
+        else:
+            yield k, direct
+
+
+def _reuse(ex, layers):
+    """Identify repeated RDMA reads in a training stack before placing its prefetches."""
+    if not remote(range(ex.world)):
+        return set(), set()
+    nodes = ex.s1["nodes"]
+    transfers = {k: {ex.plan.tasks[j].tensor for j in n["tasks"]} for k, n in enumerate(nodes)
+                 if n["kind"] == "nccl" and remote([d for _, d in n["res"]])}
+    fixed = {k for k, ts in transfers.items() if ts <= set(ex.case.inputs) - {"X0", "dX1"}
+             and not nodes[k]["deps"] and nodes[k]["name"].startswith("nccl:all-gather ")}
+    fwd, bwd = ex.fetch_phase
+    names = {t for k in fwd & bwd for t in transfers.get(k, ())}
+    names.difference_update(ex.plan.tasks[j].tensor for k in fwd ^ bwd for j in nodes[k]["tasks"])
+    # Matching reads and transfer sets imply identical packed receivers on every rank.
+    reads = [defaultdict(set), defaultdict(set)]
+    saved = set(ex.plan.inputs) | set(ex.plan.outputs)
+    for i, task in enumerate(ex.plan.tasks):
+        side = ex.phase.get(ex.node_of[i])
+        if side is None:
+            continue
+        for p, box in ex.rp.reads[i]:
+            if p.tensor in names and isinstance(task, Compute):
+                reads[side][p.tensor].add((task.dev, box))
+            if side and p.maker is not None and ex.phase.get(ex.node_of[p.maker]) is False:
+                saved.add(p.tensor)
+    names = {t for t in names if reads[0][t] and reads[0][t] == reads[1][t]}
+    # A packed collective can be elided only as a whole on every rank.
+    before = None
+    while names != before:
+        before = names.copy()
+        for k in fwd & bwd:
+            ts = transfers.get(k, set())
+            if not ts <= names:
+                names.difference_update(ts)
+    # Bound each receiver by the full enclosing tile. Account for the temporary arena,
+    # persistent layer values, BF16 shards and four FP32 Adam/gradient buffers.
+    live, receivers = Counter(), Counter()
+    for (d, t), tiles in ex.static.tiles.items():
+        if t in ex.case.params:
+            receivers[d] += sum(tl.nbytes for tl in tiles) * (layers if t in names else 2)
+        elif t in saved:
+            live[d] += sum((tl.nbytes + 255) // 256 * 256 for tl in tiles)
+    per_layer = max(live.values(), default=0) + 9 * max(ex.s1["weight_bytes"].values())
+    if max(ex.static.size.values()) + layers * per_layer + max(receivers.values(), default=0) > ex.blocks.m.gpu.hbm_bytes:
+        names.clear()
+    return names, fixed
+
+
+def _assemble(owner, tensor, placements, blocks):
+    """Untimed readback. Equal boxes must contain identical data before de-duplication."""
+    from proto.ir_study.common.builders import covers
+
+    g = owner.g
+    parts = blocks.chunk(owner.world)
+    axes = leaves(g, tensor)
+    dense = blocks.new_empty([g.axes[a].size for a in axes])
+    regions = {}
+    if sorted(r for r, _ in placements) != list(range(owner.world)):
+        raise ValueError(("invalid rank coverage", tensor))
+    for rank, box in placements:
+        if box in regions:
+            if not torch.equal(parts[rank], parts[regions[box]]):
+                raise ValueError(("replicas disagree", tensor, rank, regions[box]))
+            continue
+        regions[box] = rank
+        dst = dense
+        for dim, axis in enumerate(axes):
+            (lo, hi), = ivs(g, box, axis)
+            dst = dst.narrow(dim, lo, hi-lo)
+        if dst.shape != parts[rank].shape:
+            raise ValueError(("local shape", tensor, rank))
+        dst.copy_(parts[rank])
+    if (len(regions)*parts[0].numel() != dense.numel()
+            or not covers(g, list(regions), make_box(g, {}))):
+        raise ValueError(("incomplete partition", tensor))
+    return dense
+
+
 class Stack(Executor):
     """Replicate a lowered graph across the actual forward/backward producer-consumer chain."""
+
+    temporary = None
+    head = None
+
+    def storage_pool(self, symm, count):
+        self._cut()
+        required = set(self.plan.inputs) | set(self.plan.outputs)
+        for i in range(len(self.plan.tasks)):
+            if not self.phase.get(self.node_of[i]):
+                continue
+            for p, _ in self.rp.reads[i]:
+                if p.maker is not None and self.phase.get(self.node_of[p.maker]) is False:
+                    if p.cov is not None:
+                        raise ValueError("partial across phases")
+                    required.add(p.tensor)
+        # Every rank uses the same local offsets as all its peers. Partial state
+        # and nonescaping tiles can remain in the phase-local original arena.
+        self.saved = {}
+        cursor = Counter()
+        self.owned = []
+        for (d,t),tiles in sorted(self.L.tiles.items()):
+            if t in required:
+                for tile in tiles:
+                    self.saved[id(tile)] = cursor[d]
+                    if t in self.case.params:
+                        box = dict(self.plan.inputs[t])[d]
+                        atoms = tuple(ivs(self.g,box,a) for a in tile.axes)
+                        if len(tiles) != 1 or not tile.holds(self.g,box):
+                            raise ValueError(("non-dense parameter",d,t))
+                        self.owned.append((tile,atoms))
+                        extent = replace(tile,atoms=atoms).nbytes
+                    else:
+                        extent = tile.nbytes
+                    cursor[d] += (extent+255)//256*256
+        stride = max(cursor.values())
+        if not self.rank:
+            print('AK arenas',stride,count,max(self.L.size.values()),flush=True)
+        self.temporary = symm.tensor((max(self.L.size.values()),),torch.uint8)
+        self.temporary[0].fill_(255)
+        a,p = symm.tensor((count*stride,),torch.uint8)
+        return [(a[i:i+stride], {d:x[i:i+stride] for d,x in p.items()}) for i in range(0,count*stride,stride)]
+
+    def bind(self, arena, peers, symm):
+        self.permanent = arena, peers
+        if self.temporary is None:
+            super().bind(arena, peers, symm)
+        else:
+            super().bind(*self.temporary, symm)
 
     def _cut(self):
         # Trace backwards from all forward outputs. Split parameter fetches from each of their consumers.
@@ -194,8 +348,15 @@ class Stack(Executor):
         return result
 
     def tensor(self, tl, dev):
+        if dev == self.rank and self.active is not None and id(tl) in self.partials:
+            return self.partials[id(tl)]
         if dev == self.rank and self.active is not None and id(tl) in self.scratch:
-            x = self.scratch[id(tl)][self.active]
+            slot = self.active_layer if tl.tensor in self.retained else self.active
+            x = self.scratch[id(tl)][slot]
+        elif self.temporary is not None and id(tl) in self.saved:
+            local, peers = self.permanent
+            base = local if dev == self.rank else peers[dev]
+            x = base.narrow(0, self.saved[id(tl)], tl.nbytes).view(tl.dtype).view(tl.shape)
         else:
             x = super().tensor(tl, dev)
         order = self.matrix_orders.get(id(tl))
@@ -268,13 +429,42 @@ class Stack(Executor):
                 if not live:
                     continue
                 n = max(math.prod(tl.shape) for tl in live)
-                slots = [torch.empty(n, dtype=src.dtype, device="cuda") for _ in range(2)]
+                count = 2
+                if t in self.retained:
+                    if len(live) != 2 or live[0].atoms != live[1].atoms:
+                        raise ValueError(("incompatible receivers", t))
+                    count = len(self.arenas)
+                slots = [torch.empty(n, dtype=src.dtype, device="cuda") for _ in range(count)]
                 for tl in live:
                     self.scratch[id(tl)] = [x[:math.prod(tl.shape)].view(tl.shape) for x in slots]
+
+        self.partials, self.exchanges = {}, {}
+        if not remote(range(self.world)):
+            return
+        for k, direct in _direct_exchanges(self):
+            if not self.local(k):
+                continue
+            js = self.s1["nodes"][k]["tasks"]
+            send = [j for j in js if self.plan.tasks[j].src == r]
+            recv = [j for j in js if self.plan.tasks[j].dst == r]
+            tiles = [self.rp.writes[j][0].buf[0] for j in recv]
+            lengths = [math.prod(t.shape) for t in tiles]
+            result = torch.empty(sum(lengths), dtype=tiles[0].dtype, device="cuda")
+            for tile, view in zip(tiles, result.split(lengths), strict=True):
+                self.partials[id(tile)] = view.view(tile.shape)
+            if direct:
+                source, _ = self.rp.reads[send[0]][0]
+                tile, = source.buf
+                self.partials[id(tile)] = torch.empty(tile.shape, dtype=tile.dtype, device="cuda")
+            self.exchanges[k] = result, direct
+        if self.rank == 0:
+            print("AK private exchanges", len(self.exchanges), "direct sends",
+                  sum(direct for _, direct in self.exchanges.values()), flush=True)
 
     def _activate(self, idx):
         i, side = self.steps[idx]
         self.bind(*self.arenas[i], self.symm)
+        self.active_layer = i
         self.active = idx % 2
         self.L = self.layouts[side]
         self.side = side
@@ -306,14 +496,41 @@ class Stack(Executor):
 
     def build_stack(self, values, symm, arenas):
         self.matrix_orders = self._matrix_orders()
-        self._cut()
+        if self.temporary is None:
+            self._cut()
+            self.owned = []
+        self.retained, self.fixed = _reuse(self, len(values))
+        for k in self.fixed:
+            self.phase.pop(k)
+        for parents in self.deps.values():
+            parents.difference_update(self.fixed)
         self.build(symm)
         self.arenas = arenas
-        nodes = self._placement_nodes()
+        nodes = list(self.s1["nodes"]) if remote(range(self.world)) else self._placement_nodes()
+        self.efa_stream = None
+        for k, node in enumerate(nodes):
+            if node["kind"] != "nccl" or node["res"][0][0] != "nccl":
+                continue
+            if remote(tuple(d for _, d in node["res"])):
+                nodes[k] = dict(node, res=[("efa", d) for _, d in node["res"]])
+                if self.local(k):
+                    self.engine[k] = "efa"
+        if "efa" in self.engine.values():
+            self.efa_stream = torch.cuda.Stream()
+            self.order = [(self.engine[k], k) for _, k in self.order]
         self.active = None
         self.bind(*arenas[0], symm)
         self.fetch_stream = torch.cuda.Stream()
         self._receivers()
+        # Ownership stays sharded. Each forward refreshes its own slot before any backward reads.
+        self.fetch_phase[1] = {k for k in self.fetch_phase[1]
+                               if self.plan.tasks[nodes[k]["tasks"][0]].tensor not in self.retained}
+        self.own[1] = [item for item in self.own[1] if item[0].tensor not in self.retained]
+        if self.rank == 0 and self.efa_stream is not None:
+            print("AK step reuse", sorted(self.retained), "fixed collectives", len(self.fixed), flush=True)
+        # Consumers now reference their phase-specific tiles. Narrow only permanent sources.
+        for source, atoms in self.owned:
+            source.atoms = atoms
         self.orders = [[(e,k) for e,k in self.order if self.phase.get(k) == side] for side in (False, True)]
         self.loads = [[k for _,k in self.order if k in f] for f in self.fetch_phase]
         self.steps = [(i, False) for i in range(len(values))] + [(i, True) for i in reversed(range(len(values)))]
@@ -360,7 +577,18 @@ class Stack(Executor):
         self._routes()
         self.link_flags, self.peer_link_flags = symm.flags(len(self.steps) * self.world)
         self.reset_stack(values)
-        self.warm_fused()
+        if self.temporary is None:
+            self.warm_fused()
+            return
+        # Warm against the very layouts used in each execution phase.
+        for _, k in self.order:
+            if k in self.fused:
+                self._activate(len(values) if self.phase[k] else 0)
+                self.fused_compute(k)
+                self.fused_compute(k)
+        self.active = None
+        self.L = self.static
+        torch.cuda.synchronize()
 
     def _routes(self):
         self.remote_inputs = {}
@@ -406,12 +634,31 @@ class Stack(Executor):
         self.L = self.static
         for i, (buffers, layer) in enumerate(zip(self.arenas, values, strict=True)):
             self.bind(*buffers, self.symm)
-            self.arena.fill_(255)
+            self.permanent[0].fill_(255)
             self.place_inputs(dict(layer, dX1=values[0]["dX1"]))
             for t, external in (("X0", i == 0), ("dX1", i == len(values)-1)):
                 if not external:
                     for tl in self.L.tiles[self.rank, t]:
                         self.tensor(tl, self.rank).fill_(float("nan"))
+        if self.fixed:
+            # Inputs shared by identity are immutable across the stack. Complete their
+            # remote gathers once at initialization and populate the layer-local views.
+            self.bind(*self.arenas[0], self.symm)
+            shared = set()
+            for k in sorted(self.fixed):
+                if not self.local(k):
+                    continue
+                t = self.plan.tasks[self.s1["nodes"][k]["tasks"][0]].tensor
+                if not all(layer[t] is values[0][t] for layer in values):
+                    raise ValueError(("expected shared input", t))
+                super().run_node(k)
+                shared.add(t)
+            sources = [(tl, self.tensor(tl, self.rank)) for t in sorted(shared)
+                       for tl in self.L.tiles[self.rank, t]]
+            for buffers in self.arenas[1:]:
+                self.bind(*buffers, self.symm)
+                for tl, source in sources:
+                    self.tensor(tl, self.rank).copy_(source)
         for buffers in self.scratch.values():
             for x in buffers:
                 x.fill_(float("nan"))
@@ -451,6 +698,117 @@ class Stack(Executor):
                 self.frontier = None
             super()._submit([(engine, k)], future, nvtx)
 
+    def _products(self, js):
+        views = [self._matrix(j) for j in js]
+        if any(v is None for v in views):
+            raise ValueError("incompatible matrix views")
+        a, b, out = zip(*views, strict=True)
+        inputs = [self.g.op_by_name(self.plan.tasks[j].op).inputs for j in js]
+
+        def common(axis, operands):
+            if len({x[axis] for x in inputs}) != 1:
+                return False
+            if len({(t.data_ptr(), t.shape, t.stride()) for t in operands}) != 1:
+                raise ValueError("inconsistent shared matrix operand")
+            return True
+
+        if common(0, a):
+            value = torch.mm(a[0], torch.cat([x.T for x in b]).T)
+            axis = 1
+        elif common(1, b):
+            value = torch.mm(torch.cat(a), b[0])
+            axis = 0
+        else:
+            # This contraction is the sum of the private input-gradient products.
+            torch.mm(torch.cat(a, 1), torch.cat(b), out=out[0])
+            return
+        for dst, part in zip(out, value.split([x.size(axis) for x in out], axis), strict=True):
+            dst.copy_(part)
+
+    def _exchange(self, members, pg, js, reduce):
+        rank, tasks = self.rank, self.plan.tasks
+        send = [j for j in js if tasks[j].src == rank]
+        recv = [j for j in js if tasks[j].dst == rank]
+        if len(members) != 2 or [tasks[j].tensor for j in send] != [tasks[j].tensor for j in recv]:
+            raise ValueError("inconsistent peer order")
+        chunks = []
+        for j in send:
+            mv = tasks[j]
+            if mv.coverage is None:
+                x = self.read(self.static.tile(rank, mv.tensor, mv.box), rank, mv.box)
+            else:
+                (source, box), = self.rp.reads[j]
+                x = self.view(source.buf[0], rank, box)
+                if x is None:
+                    raise ValueError("non-affine partial")
+            chunks.append(x)
+        lengths = [x.numel() for x in chunks]
+        if self._node in self.exchanges:
+            result, direct = self.exchanges[self._node]
+            if direct:
+                data = chunks[0].view(-1)
+            else:
+                data = torch.empty_like(result)
+                for dst, x in zip(data.split(lengths), chunks, strict=True):
+                    dst.view_as(x).copy_(x)
+            splits = [0 if d == rank else data.numel() for d in members]
+            dist.all_to_all_single(result, data, splits, splits, group=pg)
+            return
+        data = torch.cat([x.reshape(-1) for x in chunks])
+        if reduce:
+            dist.all_reduce(data, group=pg)
+            for part, dst, j in zip(data.split(lengths), chunks, recv, strict=True):
+                dst.copy_(part.view_as(dst))
+                self.reduced_away.add(id(self.rp.writes[j][0]))
+            return
+        result = torch.empty_like(data)
+        splits = [0 if d == rank else data.numel() for d in members]
+        dist.all_to_all_single(result, data, splits, splits, group=pg)
+        for j, part in zip(recv, result.split(lengths), strict=True):
+            mv = tasks[j]
+            if mv.coverage is not None:
+                dst, = self.rp.writes[j]
+                self.write(dst.buf[0], dst.box, part.view(self.dense_shape(dst.tensor, dst.box)))
+            else:
+                box = self._received(j)
+                if box is not None:
+                    t = mv.tensor
+                    value = self.restrict(t, part.view(self.dense_shape(t, mv.box)), mv.box, box)
+                    self.write(self.L.tile(rank, t, box), box, value)
+
+    def _execute(self, k):
+        if not remote(range(self.world)):
+            return super().run_node(k)
+        self._node = k
+        nd, tasks = self.s1["nodes"][k], self.plan.tasks
+        js = nd["tasks"]
+        if nd["kind"] == "compute" and len(js) > 1 and k not in self.fused:
+            return self._products(js)
+        if nd["kind"] == "merge" and isinstance(tasks[js[-1]], Compute):
+            # The leading partial already contains the reduced sum of all products.
+            src = self.rp.base(js[0])
+            dst, = self.rp.writes[js[-1]]
+            value = self.view(src.buf[0], self.rank, dst.box)
+            return self.write(self.L.tile(self.rank, dst.tensor, dst.box), dst.box, value)
+        if nd["kind"] == "nccl" and (k in self.exchanges or len({tasks[j].tensor for j in js}) > 1):
+            members = sorted(d for _, d in nd["res"])
+            pg = self.pgs[tuple(members)]
+            op = nd["name"].split()[0]
+            if op == "nccl:reduce-scatter":
+                first = [(j, tasks[j]) for j in js if tasks[j].tensor == tasks[js[0]].tensor]
+                mine = [j for j, mv in first if mv.dst == self.rank]
+                data = self._scatter_input(first, members, mine)
+                if data is None:
+                    raise ValueError("expected private rank-ordered partials")
+                size = data.numel() // len(members)
+                target = data.narrow(0, members.index(self.rank) * size, size)
+                dist.reduce_scatter_tensor(target, data, group=pg)
+                return
+            if op not in ("nccl:all-reduce", "nccl:rotation"):
+                raise ValueError(op)
+            return self._exchange(members, pg, js, op == "nccl:all-reduce")
+        return super().run_node(k)
+
     def run_node(self, k):
         if self.moving and k in self.remote_inputs:
             peers = self.remote_inputs[k]-self.received
@@ -459,12 +817,12 @@ class Stack(Executor):
                 self.received.update(peers)
         if k in self.pending:
             self.pending.remove(k)
-            super().run_node(k)
+            self._execute(k)
             self.available[k].record()
             return
         if k in self.fetches:
             self._activate(self.idx + 1)
-            super().run_node(k)
+            self._execute(k)
             self._activate(self.idx)
             return
         if self.idx == 0:
@@ -474,7 +832,7 @@ class Stack(Executor):
             for p in self.acquire[k]:
                 if self.local(p):
                     torch.cuda.current_stream().wait_event(self.available[p])
-        super().run_node(k)
+        self._execute(k)
         if self.mark:
             for j in self.s1["nodes"][k]["tasks"]:
                 for p in self.rp.writes[j]:
@@ -501,6 +859,8 @@ class Stack(Executor):
         issued = set()
         comp = torch.cuda.current_stream()
         streams = self._streams(comp)
+        if self.efa_stream is not None:
+            streams["efa"] = self.efa_stream
         fetch = self.fetch_stream
         fetch.wait_stream(comp)
         for idx, (i, side) in enumerate(self.steps):
@@ -519,6 +879,8 @@ class Stack(Executor):
             self.flags, self.peer_flags = self.channels[idx]
             if self.nccl_stream is not None:
                 self.nccl_stream.wait_stream(comp)
+            if self.efa_stream is not None:
+                self.efa_stream.wait_stream(comp)
             self.copy_stream.wait_stream(comp)
             self.signal_stream.wait_stream(comp)
             self.layer, self.idx = i, idx
@@ -558,6 +920,8 @@ class Stack(Executor):
                 self.moving = False
             if self.nccl_stream is not None:
                 comp.wait_stream(self.nccl_stream)
+            if self.efa_stream is not None:
+                comp.wait_stream(self.efa_stream)
             comp.wait_stream(self.copy_stream)
             comp.wait_stream(self.signal_stream)
             if link and within and not advance:
@@ -567,6 +931,11 @@ class Stack(Executor):
                     flags.zero_()
                 self.link_flags.zero_()
             self.symm.barrier()
+            if not last and not within and self.head is not None:
+                self.active = None
+                self.L = self.static
+                self.head()
+                self.symm.barrier()
         self.active = None
         self.L = self.static
 
@@ -581,23 +950,9 @@ class Stack(Executor):
             x = self.output(t, self._edge(t, placements)).contiguous()
             blocks = x.new_empty((self.world * x.shape[0], *x.shape[1:]))
             dist.all_gather_into_tensor(blocks, x)
-            dense = x.new_empty([self.g.axes[a].size for a in leaves(self.g, t)])
-            if x.numel() == dense.numel():
-                if aliases is not None and len(self.g.tensors[aliases].axes) != 1:
-                    raise ValueError(("matrix replica", aliases))
-                if any(not torch.equal(part, x) for part in blocks.chunk(self.world)):
-                    raise ValueError(("replicas disagree", t))
-                dense = x
-            else:
-                if dense.numel() != blocks.numel():
-                    raise ValueError((t, dense.shape, blocks.shape))
-                for dev, b in placements[t]:
-                    dst = dense
-                    for k, a in enumerate(leaves(self.g, t)):
-                        (lo, hi), = ivs(self.g, b, a)
-                        dst = dst.narrow(k, lo, hi-lo)
-                    dst.copy_(blocks.chunk(self.world)[dev])
-            result[aliases or t] = dense
+            if aliases is not None and x.numel() == math.prod(self.g.axes[a].size for a in leaves(self.g, t)) and len(self.g.tensors[aliases].axes) != 1:
+                raise ValueError(("matrix replica", aliases))
+            result[aliases or t] = _assemble(self, t, placements[t], blocks)
         return result
 
 

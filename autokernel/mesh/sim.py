@@ -105,8 +105,12 @@ class OpEnv:
             self.env[t] = a
 
     def eval(self, e, overrides=None):
+        pos = self.pos
+        if self.op.spec.get("causal") and (start := self.op.spec.get("key_position_start", 0)):
+            key = self.op.spec["key_axis"]
+            pos = {**pos, key: pos[key] + start}
         return evaluate(e, self.env, self.kg.order, np.float64, overrides=overrides or {}, sizes=self.sizes,
-                        pos_index=self.pos)
+                        pos_index=pos)
 
     def to_storage(self, t, v, root):
         v = squeeze_to(v, axes_of(root), self.kg.order) if v.ndim == len(self.kg.order) else v

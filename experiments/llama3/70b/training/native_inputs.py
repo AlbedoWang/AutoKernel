@@ -1,1 +1,0 @@
-../../../../artifacts/five-workloads/workspace/native_inputs.py

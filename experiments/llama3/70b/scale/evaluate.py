@@ -3,20 +3,17 @@ import gzip
 import os
 import pickle
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 import torch
 import torch.distributed as dist
 
-from autokernel.price.machine import load as machine
 from autokernel.runtime import harness
-from autokernel.runtime.expression import DefinedValues
 from autokernel.runtime.nccl_env import configure_nccl
-from autokernel.runtime.sync import Symm
+from proto.ir_study.h100_anchor.mesh import symmetric_group
 from central import record
-from native_inputs import Blocks, _Check, _log, capture, load
-from proto.ir_study.h100_anchor.execute import _Timed
+from native_inputs import _Check, _log
+from proto.ir_study.h100_anchor.execute import _Timed, capture
 
 
 def evaluate(task, engine):
@@ -37,13 +34,7 @@ def evaluate(task, engine):
 
     world = dist.get_world_size()
     local = int(os.environ["LOCAL_WORLD_SIZE"])
-    if world > local:
-        from mesh import symmetric_group
-        from decoder import Stack
-        symm = symmetric_group()
-    else:
-        from proto.ir_study.h100_anchor.stack import Stack
-        symm = Symm()
+    symm = symmetric_group()
 
     if engine == "tt":
         from proto.ir_study.h100_anchor.training import _native
@@ -53,19 +44,9 @@ def evaluate(task, engine):
         step, read, _ = _native(export, trainable, world // local, local, asynchronous, False, symm, {})
         required = {"x", "dx"}
     elif engine == "ak":
-        plan, schedule, _ = load("winner.json")
-        cs = replace(cs, params=tuple(w for w in cs.params if w in plan.inputs))
-        for layer in values:
-            defined = DefinedValues(cs.g, layer, "cpu")
-            layer.update({k: defined[k] for k in cs.params if k not in layer})
-        check = _Check(cs, values)
-        ex = Stack(cs, plan, schedule, Blocks(cs, *machine("h100x8")), dist.get_rank(), world)
-        if world > local:
-            arenas = ex.storage_pool(symm, len(values))
-        else:
-            size = max(ex.L.size.values())
-            arenas = [symm.tensor((size,), torch.uint8) for _ in values]
-        ex.build_stack(values, symm, arenas)
+        from proto.ir_study.h100_anchor.training import _build_stack
+        ex = _build_stack(cs, values, symm, "winner.json")
+        check = _Check(ex.case, values)
         step, read = ex.stack, ex.layer_outputs
         required = {"X1", "dX0", *cs.paired}
     else:

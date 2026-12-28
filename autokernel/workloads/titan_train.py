@@ -122,5 +122,4 @@ def io_layouts(g, mesh):
     """the step's contract: the loss replicated (token and label inputs replicated: registry); parameters, their
     gradients and the optimizer state are placed by the search"""
     from autokernel.mesh.ir import Layout, R
-    (unit, _), = mesh
-    return {}, {"loss": Layout("loss", "mesh", ((unit, R),))}
+    return {}, {"loss": Layout("loss", "mesh", tuple((unit, R) for unit, _ in mesh))}

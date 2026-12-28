@@ -94,10 +94,11 @@ def project(g, op, region, t):
 
 def visible_keys(sp, rows):
     """Union of causal key intervals needed by the given query intervals."""
+    offset = sp.get("key_position_start", 0)
     width = sp.get("window_size")
     if width is None:
-        return ((0, rows[-1][1]),)
-    return merge_ivs((max(0, lo - width + 1), hi) for lo, hi in rows)
+        return ((0, rows[-1][1] - offset),)
+    return merge_ivs((max(0, lo - offset - width + 1), hi - offset) for lo, hi in rows)
 
 
 def needed(g, op, out, box):

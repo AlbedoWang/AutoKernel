@@ -23,12 +23,13 @@ import math
 from dataclasses import dataclass, field
 from functools import lru_cache
 
+from proto.ir_study.common.models import BATCH, CONFIGS, _MLA as _MLA
 from proto.ir_study.common.plan import Box
 
 WORLD = 8  # ranks per H100 host
 MESHES = ((("u", WORLD),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
 MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
-SEARCH_MESHES = {**MESH_NAMES, "2x8": (("a", 2), ("b", WORLD))}
+SEARCH_MESHES = {**MESH_NAMES, "2": (("u", 2),), "4": (("u", 4),), "2x8": (("a", 2), ("b", WORLD))}
 SUB_LAYER = ("C2", "C5")                # attention-only sub-layers: frozen (CLAUDE.md, Hard Scope Gate, 2026-12-10)
 FROZEN = "Sub-layer C2/C5 frozen; use C4/C6 full layer."
 
@@ -62,26 +63,6 @@ SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis
 CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
          "C5": ("deepseek_v3_prefill", "above"), "C6": ("deepseek_v3_prefill", "whole"),
          "C7": ("deepseek_v3_decode", "whole"), "C8": ("llama_layer_train", "train")}
-# small: the same upstream modules at reduced widths (head counts divisible by 8); the MLA widths keep the orderings
-# the e-graph's eps-Pareto choice depends on at full size (nope (q_lora + kv_lora) < q_lora kv_lora: q_nope W_UK beats
-# W_UQ W_UK in FLOPs; v (kv_lora + hidden) < kv_lora hidden: O_lat W_UV then o_proj beats W_UV W_O; nope, v < kv_lora),
-# so small and full have the same alternatives (NOTES_check.md).  full: the models' dimensions, prefill 32768 tokens,
-# decode batch 8 at an 8192-token cache
-_MLA = dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=32, q_lora_rank=128, kv_lora_rank=64,
-            qk_rope_head_dim=8, qk_nope_head_dim=16, v_head_dim=16, intermediate_size=512)
-CONFIGS = {"llama_prefill": {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8,
-                                           intermediate_size=512, max_position_embeddings=256),
-                             "full": dict(max_position_embeddings=32768)},
-           "deepseek_v3_prefill": {"small": dict(_MLA, max_position_embeddings=256),
-                                   "full": dict(max_position_embeddings=32768)},
-           "deepseek_v3_decode": {"small": dict(_MLA, max_position_embeddings=64), "full": {}},
-           # Meta-Llama-3-70B's widths over llama_torch.CONFIG (Llama-3-8B's: the same norm epsilon, RoPE theta and
-           # vocabulary), a training sequence of 16384 tokens
-           "llama_layer_train": {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8,
-                                               intermediate_size=512, max_position_embeddings=256),
-                                 "full": dict(hidden_size=8192, intermediate_size=28672, num_attention_heads=64,
-                                              num_key_value_heads=8, max_position_embeddings=16384)}}
-BATCH = {"llama_prefill": 1, "deepseek_v3_prefill": 1, "deepseek_v3_decode": 8, "llama_layer_train": 1}
 
 
 @dataclass(frozen=True, eq=False)

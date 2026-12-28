@@ -121,6 +121,8 @@ def _attention_pieces(g, op, regions, *, prefix=False):
     qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
     rows = _attention_ranges(g, op, qt, qa, regions[qt])
     cols = _attention_ranges(g, op, kt, ka, regions[kt])
+    if op.spec.get("causal") and (start := op.spec.get("key_position_start", 0)):
+        cols = tuple((lo + start, hi + start) for lo, hi in cols)
     if "window_size" in op.spec:
         return _window_pieces(rows, cols, op.spec["window_size"])
     return _attention_interval_pieces(rows, cols, op.spec.get("causal"), prefix=prefix)

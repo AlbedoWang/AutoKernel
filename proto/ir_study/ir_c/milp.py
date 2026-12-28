@@ -94,6 +94,7 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import Mesh
+from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c.ir import Program
 from proto.ir_study.ir_c.price import CONTRACT, Space
 
@@ -138,6 +139,8 @@ class MILP:
             self.engine["copy", d] = gp.LinExpr()
             self.engine["copy_src", d] = gp.LinExpr()
             self.engine["nccl", d] = gp.LinExpr()
+            if remote(range(self.world)):
+                self.engine["efa", d] = gp.LinExpr()
         for (t, i, j) in S.pairs:
             for weight, pr in self.variants(t, i, j):
                 for (eng, d), s in pr.busy.items():

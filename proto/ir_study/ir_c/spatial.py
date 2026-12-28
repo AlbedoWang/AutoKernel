@@ -25,6 +25,7 @@ from dataclasses import dataclass, replace
 from multiprocessing import Pool
 
 from autokernel.mesh.ir import Illegal, Mesh, Tiling
+from proto.ir_study.common.topology import remote
 from autokernel.runtime.dispatch import capable_impls
 from proto.ir_study.common.builders import make_box
 from proto.ir_study.common.cost import Blocks
@@ -100,7 +101,13 @@ def option(cg, macro, digits, mesh, blocks):
 
 def _options(cg, macro, mesh, blocks, symmetric_dims):
     for digits in macro_digits(cg, macro, mesh, symmetric_dims):
-        base = option(cg, macro, digits, mesh, blocks)
+        try:
+            base = option(cg, macro, digits, mesh, blocks)
+        except Illegal as exc:
+            if not remote(range(Mesh(mesh).world)):
+                raise
+            print("excluded spatial option", macro.name, digits, exc, flush=True)
+            continue
         yield base
         prod = {}
         for t, ((op, merge, pieces), zig) in base.prod_keys.items():

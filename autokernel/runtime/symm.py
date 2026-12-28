@@ -65,7 +65,8 @@ class SymmPool:
         import torch.distributed._symmetric_memory as sm
         self.sm, self.gn = sm, group_name
         sm.enable_symm_mem_for_group(group_name)
-        self.rank, self.world = dist.get_rank(), dist.get_world_size()
+        group = dist.distributed_c10d._resolve_process_group(group_name)
+        self.rank, self.world = dist.get_rank(group), dist.get_world_size(group)
         self.nwords = flag_words
         self.err = torch.zeros(1, dtype=torch.int32, device="cuda") if err is None else err
         if flag_words:

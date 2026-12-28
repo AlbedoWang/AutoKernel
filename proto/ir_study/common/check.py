@@ -15,8 +15,8 @@ Beyond plan.py (NOTES_check.md):
 - the contributions a mask removes (plan.py: masked contributions) are those of a mask whose removed positions every
   reduce over its column axis folds as its identity, removed for every row of the piece's box; a Compute still
   writes values only when its region spans the contract axes, so a mask-complete partial becomes values in a Merge;
-- an op without an expression is evaluated only when it is an in-place point index_copy (a cache write at one
-  position, runtime/lib._run_scatter): the state over the region with the slot the index names replaced by the source;
+- an op without an expression is evaluated only when it is an index_copy (a cache write at one or more
+  positions, runtime/lib._run_scatter): the state over the region with the slot the index names replaced by the source;
 - the tolerance follows the case's numerics: v1 keeps its declared rounding points (Casts) in fp64, v2 has none.
 """
 from __future__ import annotations
@@ -191,6 +191,7 @@ class _Run:
         for row, col, window in _skippable(root_of(op_kernel_graph(g, op), o), axes):
             if row in rows:
                 r, k = rows[row][:, None], np.arange(g.axes[col].size)[None, :]
+                k = k + op.spec.get("key_position_start", 0)
                 hit = (r >= k) & (r - k < window) if window is not None else r >= k
                 shape = [1] * len(axes)
                 shape[axes.index(col)] = -1
@@ -256,7 +257,7 @@ class _Run:
             return self.bad("plan", f"{what}: not an op of {self.case.name}")
         op = g.op_by_name(task.op)
         kg = op_kernel_graph(g, op)
-        if kg is None and not _point_write(op):
+        if kg is None and not _index_write(op):
             return self.bad("unsupported", f"{what}: the op has no expression to evaluate")
         region = self.region(task.region, kg.order if kg is not None else op.iter_axes, what)
         if region is None or not self.device(task.dev, what):
@@ -443,17 +444,26 @@ def _unevaluable(g, op, region):
     return f"the region cuts {cut}, which a concatenation / restriction addresses by offset" if cut else None
 
 
-def _point_write(op):
-    return op.kind == "scatter" and op.spec.get("fn") == "index_copy" and op.spec.get("point")
+def _index_write(op):
+    return op.kind == "scatter" and op.spec.get("fn") == "index_copy"
 
 
 def _index_copy(g, op, data, pos):
-    """an in-place point index_copy over a region: its state (input 0) with the slot along its `dim` axis that the
-    index (input 1, one position) names replaced by the source (input 2, without that axis) -- runtime/lib._run_scatter.
-    data: each input over the region's projection in its leaf order; pos: the region's global indices per axis"""
+    """Replace each indexed destination with its corresponding source over the given region."""
     state, index_t, src = op.inputs
     axes = leaves(g, state)
     slot = g.tensors[state].axes[op.spec["dim"]]
+    if not op.spec["point"]:
+        indices = np.asarray(data[index_t]).reshape(-1).astype(np.int64)
+        if not np.array_equal(pos[slot], np.arange(g.axes[slot].size)):
+            raise ValueError("vector index_copy requires the entire destination axis")
+        if np.unique(indices).size != indices.size or np.any(indices < 0):
+            raise ValueError("expected unique nonnegative index_copy positions")
+        dst = data[state].copy()
+        select = [slice(None)] * len(axes)
+        select[axes.index(slot)] = indices
+        dst[tuple(select)] = data[src]
+        return dst
     shape = [1] * len(axes)
     shape[axes.index(slot)] = -1
     at = pos[slot] == int(np.asarray(data[index_t]).reshape(-1)[0])
@@ -576,7 +586,7 @@ def _values(case):
         kg = op_kernel_graph(g0, op)
         data = {t: vals[t].reshape(_shape(g0, t)) for t in op.inputs}
         if kg is None:
-            if not _point_write(op):
+            if not _index_write(op):
                 raise ValueError(f"{case.model}: the reference cannot evaluate {op.name} (no expression)")
             vals[op.outputs[0]] = _index_copy(g0, op, data, {a: np.arange(g0.axes[a].size) for a in op.iter_axes})
             continue

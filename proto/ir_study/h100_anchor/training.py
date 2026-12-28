@@ -149,6 +149,30 @@ class _Check:
         return rows
 
 
+def _build_stack(cs, values, symm, path):
+    """Bind one frozen repeated-layer graph, including any derived parameters."""
+    from autokernel.price.machine import load as machine
+    from autokernel.runtime.expression import DefinedValues
+    from proto.ir_study.common.topology import remote
+
+    world = dist.get_world_size()
+    if cs.g.mesh.world != world:
+        raise ValueError("training launch and case have different rank counts")
+    plan, schedule, _ = load(path)
+    cs = replace(cs, params=tuple(w for w in cs.params if w in plan.inputs))
+    for layer in values:
+        defined = DefinedValues(cs.g, layer, "cpu")
+        layer.update({k: defined[k] for k in cs.params if k not in layer})
+    ex = Stack(cs, plan, schedule, Blocks(cs, *machine("h100x8")), dist.get_rank(), world)
+    if remote(range(world)):
+        arenas = ex.storage_pool(symm, len(values))
+    else:
+        size = max(ex.L.size.values())
+        arenas = [symm.tensor((size,), torch.uint8) for _ in values]
+    ex.build_stack(values, symm, arenas)
+    return ex
+
+
 def _native(export, names, cp, tp, asynchronous, explicit, symm, contexts):
     with torch.enable_grad():
         step, xs, dys, weights, meta, hooks = titan._training_stack(export, cp, tp, asynchronous, explicit, symm, contexts)

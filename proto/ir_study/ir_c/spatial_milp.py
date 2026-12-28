@@ -48,6 +48,7 @@ per-device compute + over the transfers of their largest busy (engine, device) s
 """
 from __future__ import annotations
 
+import os
 import time
 from collections import defaultdict
 from dataclasses import dataclass
@@ -57,6 +58,7 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import Mesh
+from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c.coarsen import _branches, unpack
 from proto.ir_study.ir_c.ir import Family, Program
 from proto.ir_study.ir_c.lower import computed
@@ -150,7 +152,7 @@ class SpatialMILP(MILP):
         self.space = S
         self.exclusive_views = exclusive
         m = self.m = gp.Model("stage1")
-        m.Params.Threads = threads
+        m.Params.Threads = len(os.sched_getaffinity(0)) if remote(range(Mesh(S.mesh).world)) else threads
         m.Params.OutputFlag = 0
         m.Params.Method = method        # root LP: 3 deterministic concurrent (M2c: barrier 53.5 s, dual simplex 2.2
                                         # s on C6 2x4; barrier 3-9 s, dual simplex 4-32 s on C4 2x4)
@@ -185,8 +187,9 @@ class SpatialMILP(MILP):
         for (t, i, j) in S.pairs:
             for weight, pr in self.variants(t, i, j):
                 peak = sum(max((s for (e, _), s in pr.busy.items() if e == engine), default=0.)
-                           for engine in ("copy", "compute", "nccl"))
+                           for engine in ("copy", "compute", "nccl", "efa"))
                 self.comm_sum += peak * US * weight
+        self.cuts = []
         if additive:
             self._additive(S)
             return
@@ -216,6 +219,8 @@ class SpatialMILP(MILP):
             self.engine["copy", d] = gp.LinExpr()
             self.engine["copy_src", d] = gp.LinExpr()
             self.engine["nccl", d] = gp.LinExpr()
+            if remote(range(self.world)):
+                self.engine["efa", d] = gp.LinExpr()
         for (kind, _, d), v in self.G.items():          # the DAG rows' transfer groups: their copy / compute terms
             if kind in ("copy", "compute"):
                 self.engine[kind, d] += v
@@ -226,8 +231,7 @@ class SpatialMILP(MILP):
                     if s > 0 and not (grouped and eng in ("copy", "compute")):
                         self.engine[eng, d] += s * US * weight
         for (eng, d), e in self.engine.items():
-            m.addConstr((self.T if eng in ("compute", "nccl") else self.CE) >= e, name=f"engine[{eng},{d}]")
-        self.cuts = []
+            m.addConstr((self.T if eng in ("compute", "nccl", "efa") else self.CE) >= e, name=f"engine[{eng},{d}]")
         m.update()
         self.engine, self.comm_sum = None, None         # the rows hold them: the Python expressions' memory freed
                                                         # before a solve (M2c: Stage 1's peak RSS)
@@ -411,6 +415,11 @@ class SpatialMILP(MILP):
         m.Params.OutputFlag, m.Params.PoolSearchMode = 0, 0
         rec = dict(seconds=sec, status=m.Status, solutions=m.SolCount, bound=m.ObjBound,
                    objective=m.ObjVal if m.SolCount else None, gap=m.MIPGap if m.SolCount else None)
+        return self._pool(k), rec, lines
+
+    def _pool(self, k):
+        """Read distinct contraction choices from this solve, including additive incumbents."""
+        m, cg = self.m, self.space.cg
         out, seen = [], set()
         for n in range(m.SolCount):
             m.Params.SolutionNumber = n
@@ -420,11 +429,13 @@ class SpatialMILP(MILP):
                 continue
             seen.add(proj)
             out.append(dict(sel=sel, mat={w: v.Xn for w, v in self.mat.items()},
-                            z={w: k_ for (w, k_), v in self.z.items() if v.Xn > 0.5}, objective=m.PoolObjVal,
-                            T=self.T.Xn, CE_max=self.CE.Xn, Comm_sum=self.Comm.Xn))
+                            z={w: k_ for (w, k_), v in self.z.items() if v.Xn > 0.5}, objective=m.PoolObjVal))
+            if hasattr(self, "T"):
+                out[-1].update(T=self.T.Xn, CE_max=self.CE.Xn, Comm_sum=self.Comm.Xn)
             if len(out) == k:
                 break
-        return out, rec, lines
+        m.Params.SolutionNumber = 0
+        return out
 
     def cut(self, sel):
         """the no-good cut on the contracting MacroOps' chosen options"""
@@ -504,7 +515,8 @@ def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lam
     stats = dict(prune_seconds=time.time() - t0, solves=[],
                  options_before={mc: len(v) for mc, v in sspace.options.items()},
                  options_after={mc: len(v) for mc, v in view.options.items()}, pairs=len(sspace.pairs))
-    base = static_spmd(view, threads, time_limit_per_solve, log)
+    extra = [] if sspace.case.paired and remote(range(Mesh(view.mesh).world)) else None
+    base = _static_spmd(view, threads, time_limit_per_solve, log, extra)
     start = base["free"]
     t0 = time.time()
     milp = SpatialMILP(view, threads)
@@ -515,11 +527,14 @@ def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lam
 
     def keep(lam, k, rec):
         key = (tuple(sorted(rec["sel"].items())), tuple(sorted((w, v > 0.5) for w, v in rec["mat"].items())))
+        if extra is not None:
+            key += (tuple(sorted(rec["z"].items())),)
         if key not in found:
             mp, prog = skeleton_programs(view, rec["sel"], rec["mat"])
             orig = {mc: view.original[mc][r] for mc, r in rec["sel"].items()}
             found[key] = Skeleton(rec["sel"], orig, rec["mat"], rec["z"], prog, mp, [])
-        found[key].found.append((lam, k, {q: v for q, v in rec.items() if q not in ("sel", "mat", "z")}))
+        if lam is not None:
+            found[key].found.append((lam, k, {q: v for q, v in rec.items() if q not in ("sel", "mat", "z")}))
     for lam in lambdas:
         milp.objective(lam)
         milp.m.reset()
@@ -545,6 +560,9 @@ def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lam
         milp.cuts = []
         for k, r in enumerate(recs):
             keep(lam, k, r)
+    # A static incumbent has no lambda or rank in the Pareto sweep.
+    for k, r in enumerate(extra or ()):
+        keep(None, k, r)
     stats["sweep_seconds"] = sum(s["seconds"] for s in stats["solves"])
     return list(found.values()), base, stats
 
@@ -552,12 +570,20 @@ def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lam
 def static_spmd(view, threads=8, limit=30.0, log=print):
     """{"default": ..., "free": ...}: the static SPMD baseline with G' fixed to the default / free (module
     docstring), each its solve record, macro program and unpacked program"""
+    return _static_spmd(view, threads, limit, log, None)
+
+
+def _static_spmd(view, threads, limit, log, extra):
     out = {}
     for name, default in (("default", True), ("free", False)):
         t0 = time.time()
         milp = SpatialMILP(view, threads, additive=True, default_gprime=default, zigzag=False)
         build = time.time() - t0
         rec = milp.run(limit)
+        if extra is not None:
+            rows = milp._pool(milp.m.SolCount)
+            extra.extend(rows[1:])
+            log(f"static {name}: {len(rows)} distinct contraction layouts in {milp.m.SolCount} incumbents")
         mp, prog = skeleton_programs(view, rec["sel"], rec["mat"])
         rec.update(build_seconds=build, macro_program=mp, program=prog)
         out[name] = rec

@@ -22,6 +22,7 @@ from autokernel.mesh.ir import Illegal, Mesh
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute
 from proto.ir_study.common.signature import _op_structure
+from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c.ir import (LOCAL, MERGES, TIME, Digit, Family, Program, check_family, instantiate, reads,
                                     timed, whole_axes)
 
@@ -320,15 +321,25 @@ def family_options(case, op, digits):
 
 
 def param_options(g, w, mesh):
-    """Shard every matrix over the mesh. A vector may also be resident on every device."""
+    """Shard matrices over the mesh. Across hosts, vectors must use at least one nontrivial dimension."""
+    multi_host = remote(range(math.prod(n for _, n in mesh)))
     X = [a for a in leaves(g, w) if not g.axes[a].has("inner")]
     out = []
     for combo in itertools.product(*([(a,) for a in X] for _ in mesh)):
         digits = tuple(Digit(a, n, u) for (u, n), ch in zip(mesh, combo) for a in ch)
         if all(g.axes[a].size % math.prod(d.n for d in digits if d.axis == a) == 0 for a in X):
-            out.append(digits)
+            # The two mixed-radix orders give different peers contiguous subtiles.
+            out.extend(orders(digits, symmetric_dims=False) if multi_host else (digits,))
     if len(g.tensors[w].axes) == 1:
-        out.append(())
+        if multi_host:
+            for k in range(1, len(mesh)):
+                for dims in itertools.combinations(mesh, k):
+                    extent = math.prod(n for _, n in dims)
+                    if extent > 1:
+                        out.extend(tuple(Digit(a, n, u) for u, n in dims)
+                                   for a in X if g.axes[a].size % extent == 0)
+        else:
+            out.append(())
     return out
 
 

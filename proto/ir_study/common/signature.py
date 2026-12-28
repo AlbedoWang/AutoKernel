@@ -90,14 +90,15 @@ def _op_structure(g, mesh, op, tasks):
         # a block counts as covering what the mask removes for it: a step, the keys after its last query and the
         # queries before its first key among those the device touches at all; the device, all of them
         q, k = o.spec["query_axis"], o.spec["key_axis"]
+        start = o.spec.get("key_position_start", 0)
         for d, u in union.items():
             for blk in order[d]:
                 q0, k0 = blk[q], blk[k]
-                blk[k] = merge_ivs(k0 + cut_ivs(u[k], ((q0[-1][1], g.axes[k].size),)))
-                blk[q] = merge_ivs(q0 + cut_ivs(u[q], ((0, k0[0][0]),)))
+                blk[k] = merge_ivs(k0 + cut_ivs(u[k], ((q0[-1][1] - start, g.axes[k].size),)))
+                blk[q] = merge_ivs(q0 + cut_ivs(u[q], ((0, max(0, k0[0][0] + start)),)))
             q0, k0 = u[q], u[k]
-            u[k] = merge_ivs(k0 + ((q0[-1][1], g.axes[k].size),))
-            u[q] = merge_ivs(q0 + ((0, k0[0][0]),))
+            u[k] = merge_ivs(k0 + ((q0[-1][1] - start, g.axes[k].size),))
+            u[q] = merge_ivs(q0 + ((0, max(0, k0[0][0] + start)),))
     bind = []
     for u in mesh.names:
         axes = set()

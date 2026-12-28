@@ -3,7 +3,6 @@ import math
 
 import pytest
 
-from autokernel.mesh.ir import Illegal
 from autokernel.price.machine import load
 from autokernel.price.transfer import mover_time
 from proto.ir_study.common.builders import Builder
@@ -39,8 +38,9 @@ def test_real_shard_exchange():
         b = Builder(cs, mesh, "exchange", {})
         b.move("X0", shards[0], 0, peer, 0)
         if peer == 8:
-            with pytest.raises(Illegal, match="no collective"):
-                price(cs, b.plan, m, tab)
+            single, = price(cs, b.plan, m, tab).groups
+            assert single.chosen == "nccl:p2p"
+            assert single.seconds == pytest.approx(446.4853210449219e-6)
         b.move("X0", shards[peer], peer, 0, 0)
         group, = price(cs, b.plan, m, tab).groups
         if peer == 1:
@@ -50,6 +50,6 @@ def test_real_shard_exchange():
             assert "ce" not in group.options and group.chosen.startswith("nccl:")
             with pytest.raises(ValueError, match="realization ce"):
                 price(cs, b.plan, m, tab, realized={tuple(group.moves): "ce"})
-            # AutoParallel 099ba293, H100 RoCE 400G, two nodes with one participant each.
+            # Measured EFA value exchange and 2x1 all-gather in subgroups/efa.jsonl.
             assert size == 32 << 20
-            assert collective_time(m, "all_gather", size, group.members) == pytest.approx(728.4519874919164e-6)
+            assert collective_time(m, "all_gather", size, group.members) == pytest.approx(717.5359497070312e-6)

@@ -1,4 +1,5 @@
 """Search from spatial programs generated in this invocation under the multi-layer objective."""
+import math
 import os
 from concurrent.futures import ProcessPoolExecutor
 from copy import copy
@@ -9,21 +10,37 @@ from types import SimpleNamespace
 
 from autokernel.mesh.ir import Illegal
 from proto.ir_study.common import cost
+from proto.ir_study.common.cases import WORLD, leaves
+from proto.ir_study.common.signature import CONTRACTING
+from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
 from proto.ir_study.ir_c._neighborhood import (_coarser, _joins, _layouts, _lift, _rotations, _storage, _subsets,
                                                _sums, _tiles)
 from proto.ir_study.ir_c._queues import _endpoints, _ready_order
-from proto.ir_study.ir_c.coarsen import _reduction_partitions
+from proto.ir_study.ir_c.coarsen import _reduction_partitions, macro_program
+from proto.ir_study.ir_c.ir import timed
 from proto.ir_study.ir_c.lns import Moves, _log_search
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.spatial import SpatialSpace
-from proto.ir_study.ir_c.spatial_milp import US, MacroView, SpatialMILP, skeleton_programs, solve_pareto_skeletons
+from proto.ir_study.ir_c.spatial_milp import _static_spmd, US, MacroView, SpatialMILP, skeleton_programs, solve_pareto_skeletons
 
 
 def _replicas(space, program):
-    options = {w for w, ds in program.params if ds and len(space.case.g.tensors[w].axes) == 1}
-    for change in _subsets(options):
-        yield replace(program, params=tuple((w, () if w in change else ds) for w, ds in program.params))
+    if not remote(range(math.prod(n for _, n in space.mesh))):
+        options = {w for w, ds in program.params if ds and len(space.case.g.tensors[w].axes) == 1}
+        for change in _subsets(options):
+            yield replace(program, params=tuple((w, () if w in change else ds) for w, ds in program.params))
+        return
+    options = {}
+    for w, current in program.params:
+        if len(space.case.g.tensors[w].axes) != 1:
+            continue
+        for digits in space.placements[w]:
+            if digits != current:
+                options.setdefault(tuple(d.role for d in digits), {})[w] = digits
+    for layout in options.values():
+        for change in _subsets(layout):
+            yield replace(program, params=tuple((w, layout[w] if w in change else ds) for w, ds in program.params))
 
 
 def _trial(space, parent, program, proposed, layers, boundary):
@@ -43,6 +60,21 @@ def _trial(space, parent, program, proposed, layers, boundary):
                          if any(base.nodes[base.node_of[i]].deps for i in ids)}
             if dependent and dependent != choices:
                 routes.append((dependent, False))
+    # The single-stream route screen cannot see a hole on the other fabric.
+    if any(remote(g.members) for g in base.groups):
+        local = {ids: opt for unit in cost.reducing_units(base.groups).values() for ids, opt in unit.items()}
+        if local and (local, False) not in routes:
+            routes.append((local, False))
+        # A collective may absorb a Merge that a cheaper send/recv leaves on compute.
+        native = cost._native_routes(base.groups)
+        if any(g.chosen == "nccl:p2p" and len(g.options) > 1 for g in base.groups):
+            routes.extend(({**choices, **native}, serial) for choices, serial in tuple(routes))
+        # Replay the same graph with sparse peer exchanges as well as native RS.
+        # The local fold remains a normal Merge on the consumer's compute queue.
+        exchange = {tuple(sorted(g.moves)): "nccl:rotation" for g in base.groups
+                    if "nccl:reduce-scatter" in g.options and "nccl:rotation" in g.options}
+        if exchange:
+            routes.extend(({**choices, **exchange}, False) for choices, serial in tuple(routes) if not serial)
     trials = []
     for choices, serial in routes:
         run = cost._Run(space.case, plan, space.blocks, choices, serial=serial) if choices else base
@@ -52,7 +84,7 @@ def _trial(space, parent, program, proposed, layers, boundary):
 
 def _order(run, parent, program, proposed, layers, boundary):
     phases, loads = _partition(run, boundary[0])
-    nodes, sizes = _physical(run, phases, loads)
+    nodes, sizes = _physical(run, phases, loads, layers)
     regions = [_region(run, nodes, sizes, phases, loads, *region) for region in _REGIONS]
 
     def score():
@@ -97,7 +129,7 @@ def _prefetch_starts(space, start, lambdas, limit):
             if t not in space.case.params:
                 for weight, pair in problem.variants(t, i, j):
                     peak = sum(max((s for (e, _), s in pair.busy.items() if e == engine), default=0.)
-                               for engine in ("copy", "compute", "nccl"))
+                               for engine in ("copy", "compute", "nccl", "efa"))
                     dependent += peak * US * weight
         for lam in lambdas:
             model.setObjective(problem.T + lam * dependent + 1e-3 * problem.Comm)
@@ -130,6 +162,114 @@ def _starts(space, lambdas, limit):
     yield from _prefetch_starts(space, base["free"], lambdas, limit)
 
 
+def _distributed_starts(space):
+    """Also solve the additive projection without replicating contractions.
+    This only seeds the normal joint search. It need not be feasible.
+    """
+    view = MacroView(space, prune=True)
+    problem = SpatialMILP(view, additive=True)
+    with problem.m as model:
+        required = {axis for axis, size in space.mesh if size > 1}
+        for macro in space.cg.macros:
+            if not any(space.g.op_by_name(n).kind in CONTRACTING for n in macro.ops):
+                continue
+            choices = view.options[macro.name]
+            split = [required.issubset(d.role for d in opt.digits) for opt in choices]
+            if any(split):
+                for r, used in enumerate(split):
+                    if not used:
+                        problem.x[macro.name, r].ub = 0
+        row = problem.run(120.)
+        print("distributed contractions", model.Status, model.Runtime, model.SolCount, flush=True)
+        if row is not None:
+            print("distributed objective", row["objective"], "gap", row["gap"], flush=True)
+            _, program = skeleton_programs(view, row["sel"], row["mat"])
+            yield program, row["z"]
+
+
+def _locality_starts(space):
+    """Additional starts only. Partition an internal contraction axis within a host
+    and keep the boundary partition across hosts. Reuse the full problem's pairs.
+    """
+    split = space.case.sharded
+    if not split or len(space.mesh) != 2 or space.mesh[-1][1] != WORLD:
+        return
+    (outer, hosts), (inner, local) = space.mesh
+    boundary = {a for t in space.case.inputs for a in leaves(space.g, t)}
+    clusters = {}
+    for macro in space.cg.macros:
+        if not macro.is_contracting or split not in macro.axes:
+            continue
+        for axis in sorted(set(macro.axes) - boundary):
+            key = {(split, outer, hosts), (axis, inner, local)}
+            opts = [o for o in space.options[macro.name]
+                    if {(d.axis, d.role, d.n) for d in o.digits} == key]
+            if opts:
+                clusters.setdefault(axis, {})[macro.name] = opts
+    def projected(choices):
+        restricted = copy(space)
+        restricted.options = {**space.options, **choices}
+        restricted.prod, restricted.need = restricted._classes()
+        restricted.pairs = {(t, i, j): p for (t, i, j), p in space.pairs.items()
+                            if i in restricted.prod[t] and j in restricted.need[t]}
+        yield from _distributed_starts(restricted)
+
+    # Try each shared axis and a single joint start for disjoint contractions.
+    together = {}
+    for axis in sorted(clusters, key=lambda a: (-space.g.axes[a].size, a)):
+        choices = clusters[axis]
+        if len(choices) < 2 or set(choices) <= together.keys():
+            continue
+        print("intra-host axis", axis, sorted(choices), flush=True)
+        yield from projected(choices)
+        together = {**choices, **together}
+    if together and together not in clusters.values():
+        print("intra-host groups", sorted(together), flush=True)
+        yield from projected(together)
+        # A parameter-free consumer can expose different axes from its producers.
+        # Keep those consumers free to choose their own partition in an extra start.
+        weights = set(space.case.params)
+        paired = set(space.case.paired)
+        anchored = {m.name: together[m.name] for m in space.cg.macros
+                    if m.name in together and (weights.intersection(m.inputs) or paired.intersection(m.outputs))}
+        if anchored and anchored != together and anchored not in clusters.values():
+            print("intra-host parameter groups", sorted(anchored), flush=True)
+            yield from projected(anchored)
+
+
+def _recombined_starts(space, lambdas, limit):
+    """Recombine layouts observed in this invocation, keeping all parameter placement choices."""
+    import time
+    start = time.monotonic()
+    seeds = []
+    for candidate in (space, _copy_space(space)):
+        view = MacroView(candidate, prune=True)
+        extra = []
+        base = _static_spmd(view, 8, limit, print, extra)
+        for row in (base["free"], base["default"], *extra):
+            _, program = skeleton_programs(view, row["sel"], row["mat"])
+            seeds.append((program, row["z"]))
+    seeds.extend(_distributed_starts(space))
+    seeds.extend(_locality_starts(space))
+    print("additive starts", len(seeds), "elapsed", time.monotonic()-start, flush=True)
+    yield from seeds
+    observed = {}
+    for program, _ in seeds:
+        for family in macro_program(space.cg, program).families:
+            observed.setdefault(family.op, set()).add(family.digits)
+    restricted = copy(space)
+    restricted.options = {op: [o for o in opts if op not in observed or o.digits in observed[op]]
+                          for op, opts in space.options.items()}
+    restricted.prod, restricted.need = restricted._classes()
+    restricted.pairs = {(t, i, j): p for (t, i, j), p in space.pairs.items()
+                        if i in restricted.prod[t] and j in restricted.need[t]}
+    print("options and pairs full to restricted",
+          [(sum(map(len, s.options.values())),len(s.pairs)) for s in (space, restricted)], flush=True)
+    for subproblem in (restricted, _copy_space(restricted)):
+        yield from _starts(subproblem, lambdas, limit)
+        print("restricted sweep elapsed", time.monotonic()-start, flush=True)
+
+
 def _shortlist(space, layers, boundary, width):
     """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
@@ -147,16 +287,20 @@ def _shortlist(space, layers, boundary, width):
         evaluate = partial(_trial, trial_space, prior, program, layers=layers, boundary=boundary)
         for proposal, result in zip(batch, pool.map(evaluate, batch), strict=True):
             if result is not None:
+                tiles = [(f.op, d.axis, d.n, d.shift) for f in proposal.families for _, d in timed(f.digits)]
+                print("priced", result[0], result[2], len(tiles), tiles, flush=True)
                 frontier[proposal] = result[:2]
                 initial[proposal] = result[2]
                 if len(frontier) > width:
                     del frontier[best()[-1]]
 
     lambdas, limit = (0., .25, .6, 1., 2.), 20
-    starts = list(_starts(space, lambdas, limit))
-    # Retain the copy-only relaxation even when collective binaries yield several layouts.
-    if any(pair.nccl for pair in space.pairs.values()):
-        starts.extend(_starts(_copy_space(space), lambdas, limit))
+    if remote(range(math.prod(size for _, size in space.mesh))):
+        starts = list(_recombined_starts(space, lambdas, limit))
+    else:
+        starts = list(_starts(space, lambdas, limit))
+        if any(pair.nccl for pair in space.pairs.values()):
+            starts.extend(_starts(_copy_space(space), lambdas, limit))
     available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
     workers = min(48, available)
     print("training scoring workers", workers, flush=True)
@@ -165,9 +309,12 @@ def _shortlist(space, layers, boundary, width):
         for index, (program, placement) in enumerate(starts):
             params = tuple((w, space.placements[w][k]) for w, k in placement.items())
             seed = replace(program, params=params)
+            print("seed", index, "duplicate", seed in seen or seed in pending, flush=True)
             if seed not in seen and seed not in pending:
                 pending[seed] = None
                 pending.update(dict.fromkeys(_tiles(moves, seed)))
+                if remote(range(math.prod(moves.dims.values()))):
+                    pending.update(dict.fromkeys(_sums(space, seed)))
             if index == 0:
                 pending.update(dict.fromkeys(_rotations(moves, seed)))
             if len(pending) >= 2 * workers or index + 1 == len(starts):
@@ -181,6 +328,10 @@ def _shortlist(space, layers, boundary, width):
             for program, run in parents:
                 consider(expand(*args, program), (program, run))
             print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+        if remote(range(math.prod(moves.dims.values()))):
+            for program, parent in [(p, frontier[p][1]) for p in best()[:2]]:
+                consider(_tiles(moves, program, parent), (program, parent))
+            print("subgroup tiles", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
     _log_search("generated", seen)
     _log_search("scored", initial)
     for program in best():
@@ -195,4 +346,17 @@ def _refine(space, layers, boundary, *, width=5):
     for cg in _reduction_partitions(space.cg):
         candidate = space if cg is space.cg else SpatialSpace(cg, space.mesh, space.m, space.tab)
         owners.update(_shortlist(candidate, layers, boundary, width))
-    return [(score, owners[run], run) for score, run in _schedule(list(owners), layers, boundary)]
+    distributed = remote(range(math.prod(n for _, n in space.mesh)))
+    if distributed:
+        from proto.ir_study.ir_c._packing import packed_candidates
+        owners = packed_candidates(owners, layers, boundary, width)
+    scheduled = _schedule(list(owners), layers, boundary)
+    if distributed:
+        # Store actual prefetch and staging costs in the replay of the selected program.
+        run = scheduled[0][1]
+        phases, loads = _partition(run, boundary[0])
+        nodes, _ = _physical(run, phases, loads, layers)
+        for node, placed in zip(run.nodes, nodes, strict=True):
+            node.dur = placed.dur
+        cost.schedule(run.nodes)
+    return [(score, owners[run], run) for score, run in scheduled]

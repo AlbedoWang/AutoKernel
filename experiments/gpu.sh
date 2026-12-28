@@ -1,10 +1,5 @@
 # Source from execute.sh in the corresponding completed CPU run directory.
-set -euo pipefail
-workload=$(cd "$(dirname "${BASH_SOURCE[1]}")" && pwd -P)
-experiments=$(cd "$workload/../../.." && pwd -P)
-test "$(cat run.exit)" = 0
-sha256sum --quiet -c inputs.sha256
-sha256sum --quiet -c frozen.sha256
+source "$(dirname "$0")/../../../frozen.sh"
 mkdir gpu
 run=$PWD
 exec >gpu/run.log 2>&1
