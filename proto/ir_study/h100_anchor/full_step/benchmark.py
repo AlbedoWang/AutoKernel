@@ -53,4 +53,6 @@ from measure import measure
 runner={"time":measure, "verify":verify}[sys.argv[2]]
 runner(label,body,items,read,ids,tok,labels,symm)
 dist.barrier()
+if label == 'ak' and ex.rma is not None:
+    ex.rma.close()
 dist.destroy_process_group()

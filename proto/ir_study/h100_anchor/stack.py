@@ -525,6 +525,13 @@ class Stack(Executor):
         # Ownership stays sharded. Each forward refreshes its own slot before any backward reads.
         self.fetch_phase[1] = {k for k in self.fetch_phase[1]
                                if self.plan.tasks[nodes[k]["tasks"][0]].tensor not in self.retained}
+        self.rma = None
+        if remote(range(self.world)):
+            from proto.ir_study.h100_anchor.efa_rma import Exchanges, layout
+            slots, size = layout(self.g, self.plan.tasks, nodes, self.world, len(arenas),
+                                 self.fetch_phase[0] & self.fetch_phase[1])
+            if slots:
+                self.rma = Exchanges(self.rank, self.world, len(arenas), slots, size)
         self.own[1] = [item for item in self.own[1] if item[0].tensor not in self.retained]
         if self.rank == 0 and self.efa_stream is not None:
             print("AK step reuse", sorted(self.retained), "fixed collectives", len(self.fixed), flush=True)
@@ -743,7 +750,12 @@ class Stack(Executor):
                     raise ValueError("non-affine partial")
             chunks.append(x)
         lengths = [x.numel() for x in chunks]
-        if self._node in self.exchanges:
+        if self.rma is not None and self._node in self.rma.slots:
+            result = self.rma.exchange(self._node, self.active_layer, chunks)
+            if self._node in self.exchanges:
+                self.exchanges[self._node][0].copy_(result)
+                return
+        elif self._node in self.exchanges:
             result, direct = self.exchanges[self._node]
             if direct:
                 data = chunks[0].view(-1)
@@ -754,16 +766,17 @@ class Stack(Executor):
             splits = [0 if d == rank else data.numel() for d in members]
             dist.all_to_all_single(result, data, splits, splits, group=pg)
             return
-        data = torch.cat([x.reshape(-1) for x in chunks])
-        if reduce:
-            dist.all_reduce(data, group=pg)
-            for part, dst, j in zip(data.split(lengths), chunks, recv, strict=True):
-                dst.copy_(part.view_as(dst))
-                self.reduced_away.add(id(self.rp.writes[j][0]))
-            return
-        result = torch.empty_like(data)
-        splits = [0 if d == rank else data.numel() for d in members]
-        dist.all_to_all_single(result, data, splits, splits, group=pg)
+        else:
+            data = torch.cat([x.reshape(-1) for x in chunks])
+            if reduce:
+                dist.all_reduce(data, group=pg)
+                for part, dst, j in zip(data.split(lengths), chunks, recv, strict=True):
+                    dst.copy_(part.view_as(dst))
+                    self.reduced_away.add(id(self.rp.writes[j][0]))
+                return
+            result = torch.empty_like(data)
+            splits = [0 if d == rank else data.numel() for d in members]
+            dist.all_to_all_single(result, data, splits, splits, group=pg)
         for j, part in zip(recv, result.split(lengths), strict=True):
             mv = tasks[j]
             if mv.coverage is not None:
@@ -790,6 +803,8 @@ class Stack(Executor):
             dst, = self.rp.writes[js[-1]]
             value = self.view(src.buf[0], self.rank, dst.box)
             return self.write(self.L.tile(self.rank, dst.tensor, dst.box), dst.box, value)
+        if self.rma is not None and k in self.rma.slots:
+            return self._exchange(sorted(d for _, d in nd["res"]), None, js, False)
         if nd["kind"] == "nccl" and (k in self.exchanges or len({tasks[j].tensor for j in js}) > 1):
             members = sorted(d for _, d in nd["res"])
             pg = self.pgs[tuple(members)]
