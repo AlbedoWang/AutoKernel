@@ -1452,8 +1452,8 @@ def main():
     from autokernel.mesh.ir import Mesh
     from proto.ir_study.common.cases import case
     case_name, mesh = target_of(args.plans, args.legacy_sublayer_override)
-    if Mesh(mesh).world > WORLD:
-        ap.error("multi-node plans are search-only")
+    if Mesh(mesh).world > WORLD and case_name not in ("C4", "C7"):
+        ap.error("use the training entry point for multi-node training")
     rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
     from autokernel.runtime.nccl_env import configure_nccl
@@ -1461,7 +1461,7 @@ def main():
     dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
     from autokernel.price.machine import load as machine
     from autokernel.runtime import harness, lib
-    from autokernel.runtime.sync import Symm
+    from proto.ir_study.h100_anchor.mesh import symmetric_group
     from proto.ir_study.common.cost import Blocks
     from proto.ir_study.h100_anchor.plans import load
     torch.set_grad_enabled(False)
@@ -1487,7 +1487,7 @@ def main():
     exs = [Executor(cs, plan, s1, blocks, rank, world) for _, plan, s1, _ in loaded]
     from torch._dynamo.utils import counters
     size = max(max(ex.L.size.values()) for ex in exs)
-    symm = Symm()
+    symm = symmetric_group()
     arena, peer_arena = symm.tensor((size,), torch.uint8)
     for ex in exs:
         ex.bind(arena, peer_arena, symm)

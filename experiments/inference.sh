@@ -1,20 +1,22 @@
-# Shared by the single-node C4 and C7 runs. Derive every launch from the frozen mesh.
+# Derive the workers and host layout from the frozen inference plan.
 inference_devices() {
-    local ranks
-    ranks=$(python - "$1" <<'PY'
-import json, math, sys
-with open(sys.argv[1]) as f:
-    mesh = json.load(f)["plan"]["mesh"]
-print(math.prod(size for _, size in mesh))
-PY
-    )
-    case "$ranks" in
-        2|4|8) ;;
-        *) echo "Expected a single-node plan on 2, 4 or 8 GPUs." >&2; exit 1 ;;
+    local mesh
+    mesh=$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["mesh"])' "$1")
+    case "$mesh" in
+        2|4|8|2x4|4x2)
+            CUDA_VISIBLE_DEVICES=$(seq -s, 0 "$((${mesh/x/*} - 1))")
+            launch=(python -m torch.distributed.run --standalone --nproc-per-node="$((${mesh/x/*}))")
+            ;;
+        2x8)
+            : "${NCCL_SOCKET_IFNAME:?select the socket interface on this EFA node}"
+            export FI_PROVIDER=efa NCCL_DEBUG=INFO NCCL_DEBUG_FILE="$PWD/net.%h.%p"
+            export LD_LIBRARY_PATH="/opt/amazon/ofi-nccl/lib:/opt/amazon/efa/lib:$LD_LIBRARY_PATH"
+            launch=(python -m torch.distributed.run --nnodes=2 --nproc-per-node=8
+                    --node_rank="${NODE_RANK:?}" --master_addr="${MASTER_ADDR:?}" --master_port="${MASTER_PORT:?}")
+            ;;
+        *) echo "Unexpected inference mesh $mesh" >&2; exit 1 ;;
     esac
-    CUDA_VISIBLE_DEVICES=$(seq -s, 0 "$((ranks - 1))")
     export CUDA_VISIBLE_DEVICES
-    launch=(python -m torch.distributed.run --standalone --nproc-per-node="$ranks")
 }
 
 inference_baselines() {
