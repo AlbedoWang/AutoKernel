@@ -617,11 +617,15 @@ class Stack(Executor):
                     if self.plan.tasks[nodes[k]["tasks"][0]].tensor not in self.retained}
         self.rma = None
         if remote(range(self.world)):
-            from proto.ir_study.h100_anchor.efa_rma import Exchanges, _input_permutations, _reduction_batches, layout
-            self.reduction_batches = _reduction_batches(self, nodes) if len(arenas) >= 2 else {}
-            transfers = [dict(n, tasks=self.reduction_batches[k]) if k in self.reduction_batches else n
-                         for k, n in enumerate(nodes)]
-            skip = {k for k, js in self.reduction_batches.items() if not js}
+            from proto.ir_study.h100_anchor.efa_rma import Exchanges, _input_permutations, _exchange_batches, layout
+            self.exchange_batches = _exchange_batches(self, nodes) if len(arenas) >= 2 else {}
+            transfers = nodes.copy()
+            skip = set()
+            for k, (leader, js) in self.exchange_batches.items():
+                if k == leader:
+                    transfers[k] = dict(nodes[k], tasks=js)
+                else:
+                    skip.add(k)
             slots, size = layout(self.g, self.plan.tasks, transfers, self.world, len(arenas),
                                  (self.fetch_phase[0] & backward) | self.fixed | skip)
             permutations, size = _input_permutations(self, len(arenas), size)
@@ -934,11 +938,16 @@ class Stack(Executor):
     def _execute(self, k):
         if not remote(range(self.world)):
             return super().run_node(k)
+        js = self.s1["nodes"][k]["tasks"]
+        if k in self.exchange_batches:
+            # Cold-start fetch order may differ from steady-state lookahead.
+            k, js = self.exchange_batches[k]
+            key = self.active_layer, k
+            if key in self.batch_issued:
+                return
+            self.batch_issued.add(key)
         self._node = k
         nd, tasks = self.s1["nodes"][k], self.plan.tasks
-        js = self.reduction_batches.get(k, nd["tasks"])
-        if not js:
-            return
         if nd["kind"] == "compute" and len(js) > 1 and k not in self.fused:
             return self._products(js)
         if nd["kind"] == "merge" and isinstance(tasks[js[-1]], Compute):
@@ -1046,6 +1055,7 @@ class Stack(Executor):
 
     def stack(self, mark=None, *, link=True):
         self.pending = set(self.loads[0])
+        self.batch_issued = set()
         self.mark = mark
         self.moving = False
         issued = set()
