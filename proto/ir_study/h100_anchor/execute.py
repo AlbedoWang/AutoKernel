@@ -133,18 +133,6 @@ class Replay:
             raise ValueError(f"{t}{box} not held as values on {dev}")
         return got
 
-    def _whole_attention(self, op, region, impl):
-        q, k = op.spec["query_axis"], op.spec["key_axis"]
-        if any(a is not None and ivs(self.g, region, a) != ((0, self.g.axes[a].size),) for a in (q, k)):
-            return False
-        start = op.spec.get("key_position_start")
-        if not start:
-            return True
-        # FA3 aligns the last query to the last key, including a cached prefix.
-        return (self.world > WORLD and impl in ("fa3", "fa3_qv") and op.spec.get("causal")
-                and not op.spec.get("position_mask") and "window_size" not in op.spec
-                and start < 0 and start + self.g.axes[k].size == self.g.axes[q].size)
-
     def compute(self, i):
         g, c = self.g, self.plan.tasks[i]
         op = g.op_by_name(c.op)
@@ -895,6 +883,18 @@ class Executor:
         impl = chosen if chosen is not None else dispatch(g, op)
         self.stats[f"attention:{op.name}:{impl}"] += 1
         return impl
+
+    def _whole_attention(self, op, region, impl):
+        q, k = op.spec["query_axis"], op.spec["key_axis"]
+        if any(a is not None and ivs(self.g, region, a) != ((0, self.g.axes[a].size),) for a in (q, k)):
+            return False
+        start = op.spec.get("key_position_start")
+        if not start:
+            return True
+        # FA3 aligns the last query to the last key, including a cached prefix.
+        return (self.world > WORLD and impl in ("fa3", "fa3_qv") and op.spec.get("causal")
+                and not op.spec.get("position_mask") and "window_size" not in op.spec
+                and start < 0 and start + self.g.axes[k].size == self.g.axes[q].size)
 
     def compute(self, i):
         from autokernel.runtime import lib
