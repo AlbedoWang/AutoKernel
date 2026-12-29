@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import torch
 import torch.distributed as dist
 
-from proto.ir_study.common.cost import nbytes
-from proto.ir_study.common.topology import remote
+from proto.ir_study.common.cost import pair_payload
+from proto.ir_study.common.topology import pair_price, remote
 
 
 def layout(g, tasks, nodes, world, layers, repeated):
@@ -16,21 +16,22 @@ def layout(g, tasks, nodes, world, layers, repeated):
     if layers < 2:
         return slots, 0
     for k, node in enumerate(nodes):
-        if k in repeated or node["name"].split()[0] != "nccl:rotation":
+        if k in repeated or node["kind"] != "nccl" or len(node["res"]) != 2:
             continue
-        pair = sorted(d for _, d in node["res"])
-        if len(pair) != 2 or not remote(pair):
+        left, right = sorted(d for _, d in node["res"])
+        if not remote((left, right)):
             continue
+        op = node["name"].split()[0]
         moves = [tasks[j] for j in node["tasks"]]
-        if any(sorted((m.src, m.dst)) != pair for m in moves):
+        if op == "nccl:reduce-scatter":
+            # Contracted partial sums share one producer and one scatter of the leading tensor.
+            moves = [m for m in moves if m.tensor == moves[0].tensor]
+        size = pair_payload(g, moves)
+        if not size:
             continue
-        left, right = pair
-        def payload(rank):
-            return [(m.tensor, nbytes(g, m.tensor, m.box)) for m in moves if m.src == rank]
-        parts = payload(left)
-        if not parts or parts != payload(right):
+        price = pair_price(op, size)
+        if price is None or price[0] != "nvshmem":
             continue
-        size = sum(n for _, n in parts)
         stride = (size + 8 + 255) // 256 * 256
         start = max(cursor[left], cursor[right])
         slots[k] = left, right, start, size, stride
@@ -71,7 +72,7 @@ class Exchanges:
         self.slots = {k: (a + b - rank, start, n, stride)
                       for k, (a, b, start, n, stride) in slots.items() if rank in (a, b)}
         if rank == 0:
-            print("NVSHMEM rotation groups", len(slots), "bytes per rank", size,
+            print("NVSHMEM pair groups", len(slots), "bytes per rank", size,
                   "stripes", self.rails, flush=True)
 
     def slot_index(self, layer):

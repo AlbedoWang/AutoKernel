@@ -98,7 +98,7 @@ from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute, Merge, Move
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.common import p2p
-from proto.ir_study.common.topology import WORLD, collective_group, collective_time, p2p_time, remote
+from proto.ir_study.common.topology import WORLD, collective_group, collective_time, p2p_time, pair_price, remote
 
 REDUCING = ("nccl:reduce-scatter", "nccl:all-reduce")
 
@@ -580,6 +580,22 @@ def _p2p_pattern(case, moves, size):
     return f"{kind}/{signature}", peak, traffic
 
 
+def pair_payload(g, moves):
+    """Identical ordered BF16 messages in opposite directions, including packed projections."""
+    a, b = moves[0].src, moves[0].dst
+    if not remote((a, b)) or any(g.tensors[m.tensor].dtype != "bf16" for m in moves):
+        return None
+    if any((m.src, m.dst) not in ((a, b), (b, a)) for m in moves):
+        return None
+    def parts(rank):
+        return [(m.tensor, nbytes(g, m.tensor, m.box)) for m in moves if m.src == rank]
+
+    left = parts(a)
+    if left == parts(b) and len(left) == len({t for t, _ in left}):
+        return sum(n for _, n in left)
+    return None
+
+
 def _group(case, mesh, m, moves, idx, size, summed, move_time):
     """the Group of `moves` (plan task indices idx; one component), with CE and legal collective options.  size(box): the bytes a move carries; summed: the partials merge by a plain sum;
     move_time(move): seconds of the move's copy-engine copies (ce_time)"""
@@ -813,7 +829,10 @@ class _Run:
         extra, wire, traffic, classes = Counter(), {}, {}, {}
         offnode = {i for i, node in enumerate(self.nodes)
                    if node.kind == "nccl" and remote(tuple(d for _, d in node.res))}
-        batches = {i: self._p2p(self.nodes[i])[2] for i in offnode if self.nodes[i].name.startswith("nccl:p2p ")}
+        batches = {i: self._p2p(self.nodes[i])[2] for i in offnode if self.nodes[i].name.startswith("nccl:p2p ")
+                   and not (self.blocks.training and len(self.nodes[i].res) == 2
+                            and (size := pair_payload(self.g, [self.tasks[j] for j in self.nodes[i].tasks]))
+                            and pair_price("p2p", size))}
         for rank, queue in events.items():
             active, delay, prev = {}, Counter(), 0.
             for at, start, engine, k in sorted(queue):
@@ -917,6 +936,14 @@ class _Run:
                     size, move_time = (lambda box: 0), (lambda mv: 0.0)
             for comp in _components([(i, self.tasks[i]) for i in idx]):
                 grp = _group(self.case, self.mesh, m, [self.tasks[i] for i in comp], comp, size, summed, move_time)
+                if self.blocks.training and grp.n == 2 and remote(grp.members):
+                    payload = pair_payload(g, [self.tasks[i] for i in comp])
+                    if payload and all(size(self.tasks[i].box) == payload for i in comp):
+                        for op in grp.options:
+                            measured = pair_price(op, payload)
+                            if measured is not None:
+                                grp.options[op] = measured[1]
+                        grp.chosen = min(grp.options, key=grp.options.get)
                 self._emit(grp)
                 groups.append(grp)
         return groups
@@ -1002,6 +1029,9 @@ class _Run:
         for group in self.groups:
             if "nccl:reduce-scatter" in group.options and self._direct_scatter(group):
                 size = nbytes(g, group.tensor, self.tasks[group.moves[0]].box) * group.n
+                if (self.blocks.training and group.n == 2 and remote(group.members)
+                        and g.tensors[group.tensor].dtype == "bf16" and pair_price("reduce_scatter", size // 2)):
+                    continue
                 group.options["nccl:reduce-scatter"] = collective_time(
                     self.blocks.m, "reduce_scatter", size, group.members)
         del self._partials, self._sums

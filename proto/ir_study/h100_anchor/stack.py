@@ -542,7 +542,7 @@ class Stack(Executor):
         if remote(range(self.world)):
             from proto.ir_study.h100_anchor.efa_rma import Exchanges, layout
             slots, size = layout(self.g, self.plan.tasks, nodes, self.world, len(arenas),
-                                 self.fetch_phase[0] & backward)
+                                 (self.fetch_phase[0] & backward) | self.fixed)
             if slots:
                 self.rma = Exchanges(self.rank, self.world, len(arenas), slots, size)
         self._receivers()
@@ -565,13 +565,13 @@ class Stack(Executor):
             order = self.orders[side] + [(self.engine[k], k) for k in self.loads[following]]
             self.lookahead[side, following] = sorted(order, key=lambda item: (starts[item[1]], self.s1["nodes"][item[1]]["order"]))
         self.grad_queue = set()
-        if self.rma is not None:
+        if self.exchanges:
             # Only terminal, private gradient folds can leave the compute stream.
             users = defaultdict(set)
             for k, parents in self.deps.items():
                 for parent in parents:
                     users[parent].add(k)
-            for k in self.exchanges.keys() & self.rma.slots.keys():
+            for k in self.exchanges:
                 folds = users[k]
                 if folds and all(not users[f] and nodes[f]["kind"] == "merge"
                                  and all(getattr(self.plan.tasks[j], "tensor", None) in self.case.paired
@@ -582,7 +582,7 @@ class Stack(Executor):
             if self.grad_queue:
                 self.grad_stream = torch.cuda.Stream()
             if self.rank == 0:
-                print("NVSHMEM deferred gradient groups", len(self.grad_queue & self.exchanges.keys()), flush=True)
+                print("AK deferred gradient groups", len(self.grad_queue & self.exchanges.keys()), flush=True)
         self.available = {k: torch.cuda.Event() for k in self.loads[0]}
         active = {k for k, side in self.phase.items() if not side}
         follow = self.steps[1][1]
@@ -790,6 +790,11 @@ class Stack(Executor):
         lengths = [x.numel() for x in chunks]
         if self.rma is not None and self._node in self.rma.slots:
             result = self.rma.exchange(self._node, self.active_layer, chunks)
+            if reduce:
+                for part, dst, j in zip(result.split(lengths), chunks, recv, strict=True):
+                    dst.add_(part.view_as(dst))
+                    self.reduced_away.add(id(self.rp.writes[j][0]))
+                return
             if self._node in self.exchanges:
                 return
         elif self._node in self.exchanges:
@@ -841,7 +846,24 @@ class Stack(Executor):
             value = self.view(src.buf[0], self.rank, dst.box)
             return self.write(self.L.tile(self.rank, dst.tensor, dst.box), dst.box, value)
         if self.rma is not None and k in self.rma.slots:
-            return self._exchange(sorted(d for _, d in nd["res"]), None, js, False)
+            members = sorted(d for _, d in nd["res"])
+            op = nd["name"].split()[0]
+            if op == "nccl:reduce-scatter":
+                first = [(j, tasks[j]) for j in js if tasks[j].tensor == tasks[js[0]].tensor]
+                mine = [j for j, mv in first if mv.dst == self.rank]
+                data = self._scatter_input(first, members, mine)
+                if data is None:
+                    if len(first) != len(js):
+                        raise ValueError("contracted scatter needs a private rank-ordered partial")
+                    # Leave the remote contribution for the existing Merge.
+                    return self._exchange(members, None, js, False)
+                pieces = data.chunk(2)
+                rank = members.index(self.rank)
+                own, peer = pieces[rank], pieces[1 - rank]
+                own.add_(self.rma.exchange(k, self.active_layer, [peer]))
+                self.reduced_away.update(id(self.rp.writes[j][0]) for j in mine)
+                return
+            return self._exchange(members, None, js, op == "nccl:all-reduce")
         if nd["kind"] == "nccl" and (k in self.exchanges or len({tasks[j].tensor for j in js}) > 1):
             members = sorted(d for _, d in nd["res"])
             pg = self.pgs[tuple(members)]
@@ -973,7 +995,8 @@ class Stack(Executor):
                 issued = {k for _, k in copies}
                 self.moving = False
             if self.grad_queue and side:
-                self.rma.lib.quiet(self.grad_stream.cuda_stream)
+                if self.rma is not None:
+                    self.rma.lib.quiet(self.grad_stream.cuda_stream)
                 comp.wait_stream(self.grad_stream)
             if self.nccl_stream is not None:
                 comp.wait_stream(self.nccl_stream)

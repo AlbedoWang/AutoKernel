@@ -1,5 +1,6 @@
-"""Physical NCCL subgroup timings on two EFA hosts. Single-host prices stay unchanged."""
+"""Physical subgroup timings on two EFA hosts. Single-host prices stay unchanged."""
 import json
+from bisect import bisect_left
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -57,3 +58,36 @@ def collective_time(m, kind, size, members):
     if size < table[0][0] or size > table[-1][0]:
         raise ValueError(("outside measured EFA range", key, size))
     return _loglog(table, size)
+
+
+@lru_cache(None)
+def _pair_grid(kind):
+    tables = _measured()
+    return sorted((n, backend, t) for backend in ("nccl", "nvshmem")
+                  for n, t in tables.get((f"{backend}_{kind}", "2x1"), ()))
+
+
+@lru_cache(None)
+def pair_price(op, payload):
+    """BF16 duplex transfers. Interpolate only between points won by the same backend."""
+    kind = op.removeprefix("nccl:").replace("-", "_")
+    if kind in ("p2p", "all_to_all"):
+        kind = "rotation"
+    size = payload * 2 if kind in ("all_gather", "reduce_scatter") else payload
+    grid = _pair_grid(kind)
+    j = bisect_left(grid, (size,))
+    if j == len(grid):
+        return None
+    n, backend, seconds = grid[j]
+    if n != size:
+        if not j or grid[j-1][1] != backend:
+            return None
+        seconds = _loglog([(grid[j-1][0], grid[j-1][2]), (n, seconds)], size)
+    # Matched graph replays measure the part of the shorter interval lost to contention.
+    key = f"{backend}_{kind}"
+    lost = _measured().get((key + "_lost", "2x1"), ())
+    window = _measured().get((key + "_window", "2x1"), ())
+    pressure = 0.
+    if window and window[0][0] <= size <= window[-1][0]:
+        pressure = min(1., max(0., sum(t for _, t in lost) / sum(t for _, t in window)))
+    return backend, seconds, pressure

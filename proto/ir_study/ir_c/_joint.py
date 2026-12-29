@@ -10,7 +10,7 @@ import gurobipy as gp
 
 from autokernel.price.leaf import ATTN_Q_TILE
 from proto.ir_study.common import cost
-from proto.ir_study.common.topology import collective_time, p2p_time, remote
+from proto.ir_study.common.topology import collective_time, p2p_time, pair_price, remote
 from proto.ir_study.common.plan import Compute, Move
 from proto.ir_study.h100_anchor.execute import axis_map, ivs, project
 from proto.ir_study.h100_anchor.plans import report_json
@@ -82,7 +82,8 @@ def _physical(run, phases, loads, layers):
             members = tuple(d for _, d in node.res)
             node.dur = collective_time(blocks.m, "all_gather", round(held), members) + max(scatter.values())
 
-    for k, direct in _direct_exchanges(executor) if remote(range(world)) else ():
+    private = dict(_direct_exchanges(executor)) if remote(range(world)) else {}
+    for k, direct in private.items():
         node = nodes[k]
         size = run._wire(node)
         node.dur = _collective_time(blocks.m, node, size)
@@ -120,7 +121,32 @@ def _physical(run, phases, loads, layers):
         loads[1] = {k for k in loads[1] if run.tasks[nodes[k].tasks[0]].tensor not in retained}
     for k in fixed:
         nodes[k].dur = 0.
-    return nodes, sizes
+    paired = {}
+    if remote(range(world)) and layers > 1:
+        from proto.ir_study.h100_anchor.efa_rma import layout as exchange_layout
+
+        repeated = loads[0] & loads[1]
+        slots, _ = exchange_layout(g, run.tasks, executor.s1["nodes"], world, layers, repeated | fixed)
+        for k, node in enumerate(nodes):
+            if node.kind != "nccl" or len(node.res) != 2 or k in fixed:
+                continue
+            op = node.name.split()[0]
+            if k in slots:
+                size = slots[k][3]
+                kind = "direct" if private.get(k) else op
+                _, seconds, pressure = pair_price(kind, size)
+                # The measured path already includes one send staging and one delivery or sum.
+                chunks = 1 if op == "nccl:reduce-scatter" else len(node.tasks) // 2
+                node.dur = seconds + (chunks - 1) * (1 if k in private else 2) * blocks.launch
+                paired[k] = seconds, pressure, size
+            elif remote(tuple(d for _, d in node.res)):
+                size = cost.pair_payload(g, [run.tasks[j] for j in node.tasks])
+                price = pair_price(op, size) if size else None
+                if price and price[0] == "nccl":
+                    paired[k] = price[1], price[2], size
+                elif price and k in repeated and op == "nccl:rotation":
+                    node.dur = _collective_time(blocks.m, node, size) + 2 * stream(2 * size)
+    return nodes, (sizes, paired)
 
 
 def _collective_time(m, node, payload):
@@ -131,8 +157,9 @@ def _collective_time(m, node, payload):
     return collective_time(m, kind, size, tuple(d for _, d in node.res))
 
 
-def _region(run, nodes, sizes, phases, loads, side, following, cold):
+def _region(run, nodes, transfers, phases, loads, side, following, cold):
     """Compute queue-service constraints and the HBM traffic of overlapping peer transfers in microseconds."""
+    sizes, paired = transfers
     work, traffic, link = Counter(), Counter(), Counter()
     payload_time, packing = Counter(), Counter()
     release = {}
@@ -150,7 +177,11 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                     traffic[resource] += size * 1e6 / m.memories["hbm"].peak
                     link[resource] += size * 1e6 / m.movers["peer_ce"].curve.peak
         elif node.kind == "nccl" and not run.serial:
-            if node.name.startswith("nccl:p2p "):
+            pressure = 0.
+            if k in paired:
+                library, pressure, payload = paired[k]
+                per_rank = None
+            elif node.name.startswith("nccl:p2p "):
                 signature, payload, per_rank = run._p2p(node)
                 library = p2p_time(signature, payload)
                 if library is None:
@@ -167,7 +198,7 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                     # The call is group-wide. Staging and NCCL memory traffic depend on the local messages.
                     traffic[resource] += 3 * per_rank[resource[1]] * 1e6 / m.memories["hbm"].peak
                     continue
-                traffic[resource] += 2 * payload * 1e6 / m.memories["hbm"].peak
+                traffic[resource] += max(2 * payload / m.memories["hbm"].peak, pressure * library) * 1e6
                 if local:
                     wire = payload * 1e6 / m.movers["peer_ce"].curve.peak
                     link[resource] += wire
