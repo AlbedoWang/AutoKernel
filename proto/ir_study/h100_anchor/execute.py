@@ -133,6 +133,18 @@ class Replay:
             raise ValueError(f"{t}{box} not held as values on {dev}")
         return got
 
+    def _whole_attention(self, op, region, impl):
+        q, k = op.spec["query_axis"], op.spec["key_axis"]
+        if any(a is not None and ivs(self.g, region, a) != ((0, self.g.axes[a].size),) for a in (q, k)):
+            return False
+        start = op.spec.get("key_position_start")
+        if not start:
+            return True
+        # FA3 aligns the last query to the last key, including a cached prefix.
+        return (self.world > WORLD and impl in ("fa3", "fa3_qv") and op.spec.get("causal")
+                and not op.spec.get("position_mask") and "window_size" not in op.spec
+                and start < 0 and start + self.g.axes[k].size == self.g.axes[q].size)
+
     def compute(self, i):
         g, c = self.g, self.plan.tasks[i]
         op = g.op_by_name(c.op)
@@ -892,6 +904,7 @@ class Executor:
         dev = self.rank
         if op.kind == "attention":
             gm = g
+            impl = "fa3" if self.case.paired else self.impl(op, c.region)
         else:
             ext = {a: sum(hi - lo for lo, hi in ivs(g, c.region, a)) for a in op.iter_axes}
             gm, tiling = self.blocks._tiling(op, ext)
@@ -934,10 +947,9 @@ class Executor:
             if meta and partial and op.spec.get("causal"):
                 lop = replace(lop, spec=dict(lop.spec, causal=_causal_square(g, op, c.region)))
             res = lib._run_bound_op(gm, lop, ins, outs, meta=meta)
-        elif not op.spec.get("key_position_start") and all(a is None or ivs(g, c.region, a) == ((0, g.axes[a].size),)
-                 for a in (op.spec["query_axis"], op.spec["key_axis"])):
-            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), omit_lse=not any(
-                o in self.blocks.live for o in op.stats)))
+        elif self._whole_attention(op, c.region, impl):
+            meta = dict(impl=impl, omit_lse=not any(o in self.blocks.live for o in op.stats))
+            res = lib._run_bound_op(g, lop, ins, outs, meta=meta)
         else:
             if not partial:                         # a complete regional block: fp32 work state, then the values
                 for o in op.outputs:
@@ -950,7 +962,7 @@ class Executor:
                 raise NotImplementedError(f"{op.name}: regional attention over a composite axis")
             regions = {t: tuple((ax, ivs(g, project(g, op, c.region, t), ax)) for ax in g.tensors[t].axes)
                        for t in op.inputs}
-            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), regions=regions,
+            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=impl, regions=regions,
                                                                  workspace=None, merge_contract=None))
             # A live statistic can have a different destination and lifetime from the O accumulator.
             for o in op.stats:
