@@ -36,7 +36,7 @@ class Four(torch.nn.Module):
             x=layer.layer(x,attention_mask=None,position_ids=positions,position_embeddings=(cos,sin),use_cache=False)
         return x
 
-def run(export,dest,check,names):
+def run(export,dest,check,names,*,frozen=False):
     rank, world = dist.get_rank(), dist.get_world_size()
     mesh=dist.device_mesh.init_device_mesh("cuda",(world,),mesh_dim_names=("u",))
     lora=any(k.endswith(".lora_a.weight") for k in export["layers"][0])
@@ -57,8 +57,11 @@ def run(export,dest,check,names):
         ap.add_parameter_memory_constraint(high=budget)
         ap.add_input_constraints([(Shard(1),)]*3)
         ap.add_output_constraints([(Shard(1),)])
-        placement=ap.optimize_placement(verbose=True)
-        if not rank:
+        if frozen:
+            placement=ap.sharding_optimizer.load_placements(str(dest.parent/"placement.json"))
+        else:
+            placement=ap.optimize_placement(verbose=True)
+        if not rank and not frozen:
             ap.sharding_optimizer.save_placements(str(dest/"placement.json"))
             sol=ap.sharding_optimizer.get_json()
             (dest/"solve.json").write_text(json.dumps(sol,default=str))
@@ -99,13 +102,17 @@ def run(export,dest,check,names):
     dy=shard(export["dX1"].reshape_as(args[0]))
     from proto.ir_study.h100_anchor.execute import rel_error, _Timed
     from autokernel.runtime import harness
-    def step():
+    def step(mark=None):
         nonlocal y
         x.grad=None
         pm.zero_grad(set_to_none=True)
         with torch.enable_grad(),torch.nn.attention.sdpa_kernel(torch.nn.attention.SDPBackend.FLASH_ATTENTION):
             y=compiled(x,cos,sin)
+            if mark:
+                mark("F 0 x")
             y.backward(dy)
+            if mark:
+                mark("B 0 dx")
             y=y.detach()
     y=None
     previous={}
@@ -154,3 +161,7 @@ def run(export,dest,check,names):
     _log("samples_ms",samples)
     verify('post')
     del graph
+    if frozen:
+        from central import record
+        from proto.ir_study.h100_anchor.mesh import symmetric_group
+        record(step, symmetric_group(), 1, {"x", "dx"})

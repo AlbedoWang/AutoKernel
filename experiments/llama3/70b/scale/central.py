@@ -38,4 +38,14 @@ def record(step,symm,count,required):
         if dist.get_rank()==0:
             print("ready_ms",trial,json.dumps(all_ranks),flush=True)
         if symm.check_err(): raise ValueError("component synchronization")
+    # One separate replay for auditing the compiled collectives. No trace
+    # activity is included in either the timer or the ready-event samples.
+    with torch.profiler.profile() as profile:
+        dist.barrier()
+        graph.replay()
+        torch.cuda.synchronize()
+    if not dist.get_rank():
+        profile.export_chrome_trace("replay.json")
+    if symm.check_err():
+        raise ValueError("profile synchronization")
     graph.reset()

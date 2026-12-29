@@ -5,10 +5,15 @@ source "$(dirname "$0")/../../../frozen.sh"
 task=${workload##*/}
 here=${workload%/*}
 engine=${1:?expected ak, ap or tt}
-[[ $# == 1 && $task =~ ^(training|lora)$ && $engine =~ ^(ak|ap|tt)$ ]]
+[[ $# == 1 && $task =~ ^(training|lora)$ ]]
+[[ $engine =~ ^(ak|ap|tt)$ || ( $task == training && $engine =~ ^(ap_fixed|ap_replay|tt_replay|serial|late)$ ) ]]
 winner=search/winner.json
 source "$experiments/llama3/launch.sh"
 cp "$run/$winner" "$run/search/case.pkl.gz" "$here"/scale/*.py .
+case "$engine" in
+    ap_fixed) cp "$run/search/placement.json" . ;;
+    ap_replay|tt_replay|serial|late) cp "$workload/ablation/direct.py" . ;;
+esac
 if [[ $engine == tt ]]; then
     cp -R "$run/src" src
     if [[ $task == lora ]]; then

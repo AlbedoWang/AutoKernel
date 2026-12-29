@@ -27,9 +27,9 @@ def evaluate(task, engine):
     if len(cs.paired) != (14 if task == "lora" else 9):
         raise ValueError("wrong training graph for this workload")
     values, names, export = _inputs(cs, "../c8-rotary.pt", 4, Path.cwd())
-    if engine == "ap":
+    if engine in ("ap", "ap_fixed"):
         from ap_measure import run
-        run(export, Path.cwd(), _Check(cs, values), names)
+        run(export, Path.cwd(), _Check(cs, values), names, frozen=engine == "ap_fixed")
         return
 
     world = dist.get_world_size()
@@ -43,21 +43,41 @@ def evaluate(task, engine):
         asynchronous = world == local and task == "training"
         step, read, _ = _native(export, trainable, world // local, local, asynchronous, False, symm, {})
         required = {"x", "dx"}
-    elif engine == "ak":
-        from proto.ir_study.h100_anchor.training import _build_stack
-        ex = _build_stack(cs, values, symm, "winner.json")
+    elif engine in ("ak", "late", "serial", "ap_replay", "tt_replay"):
+        if engine in ("ak", "late"):
+            from proto.ir_study.h100_anchor.training import _build_stack
+            ex = _build_stack(cs, values, symm, "winner.json")
+            if engine == "late":
+                from direct import late_fetch
+                late_fetch(ex)
+        else:
+            from direct import build
+            ex = build(cs, values, symm, engine.removesuffix("_replay"))
         check = _Check(ex.case, values)
         step, read = ex.stack, ex.layer_outputs
         required = {"X1", "dX0", *cs.paired}
     else:
         raise ValueError(engine)
 
-    for _ in range(3):
+    direct = engine in ("serial", "ap_replay", "tt_replay")
+    for i in range(3):
         step()
+        if direct and i == 0 and symm.check_err():
+            # Match harness.run's bounded first-launch recovery. The failed
+            # warmup is discarded and every layer starts from its inputs again.
+            _log("first eager synchronization failed, restoring all inputs", engine)
+            ex.reset_stack(values)
+            step()
+            if symm.check_err():
+                raise ValueError("synchronization on restored eager replay")
+    if direct and symm.check_err():
+        raise ValueError("synchronization during eager warmup")
     check.check(engine, "eager", read)
-    if engine == "ak":
+    if engine != "tt":
         ex.reset_stack(values)
     graph = capture(step)
+    if direct:
+        dist.barrier()
     for _ in range(3):
         graph.replay()
     torch.cuda.synchronize()
