@@ -1039,8 +1039,13 @@ def _fa3_qv(qh, vh, parts, causal, scale, q_ranges=None):
     (q2, k2), = parts
     q, k, v, qv = (x.transpose(1, 2) for x in (q2, k2, vh, qh))        # (B, S, H, D)
 
+    # Let FA3 choose KV parallelism when heads are distributed across hosts.
+    world = int(os.environ.get("WORLD_SIZE", 1))
+    splits = 0 if world > int(os.environ.get("LOCAL_WORLD_SIZE", world)) else 1
+
     def call(q, k, v, qv, causal):
-        out, lse = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, qv=qv, return_attn_probs=True)
+        out, lse = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, qv=qv,
+                                   num_splits=splits, return_attn_probs=True)
         return out.transpose(1, 2), _lse4(lse)
 
     if q_ranges is None:
