@@ -461,6 +461,7 @@ class Executor:
         self.static = self.L
         self.stats = Counter()
         self.constant_inputs = {}
+        self.indexed_writes = {}
         self.ce_log = []                    # per CE op of the counted iteration: (node, task, src, row bytes, rows)
         self._node = None
         self.plan_order = False             # CE moves of a node in plan order instead of staggered (ce_order)
@@ -846,6 +847,11 @@ class Executor:
                 v = torch.empty([sum(n for _, _, n in m) for m in self.maps(tl, box)], dtype=tl.dtype, device="cuda")
                 after.append((tl, box, v))
             outs.append(v)
+        if k in self.indexed_writes:
+            update, dim, first, count = self.indexed_writes[k]
+            members, meta = members[:-1], meta[:-1]
+            ext_out = [update]
+            outs = [outs[0].narrow(dim, first, count)]
         fn = self.fused_fn.get(k)
         if fn is None:
             layouts = tuple(tuple((tuple(x.stride()), x.data_ptr() % 16 == 0) for x in xs) for xs in (ins, outs))
@@ -1382,6 +1388,42 @@ class Executor:
             self.constant_inputs[t].copy_(value)
         for t in self.plan.inputs:
             self.place_input(t, values[t])
+
+        if self.world > WORLD and not self.case.paired:
+            self._place_indexed_outputs()
+
+    def _place_indexed_outputs(self):
+        """Initialize unchanged rows once. A terminal contiguous index_copy can
+        then write its producer directly into the same output slice on each replay."""
+        r = self.rank
+        for k, (members, _, outputs, meta) in self.fused.items():
+            if not self.local(k) or len(outputs) != 1:
+                continue
+            op = self.g.op_by_name(self.plan.tasks[members[-1]].op)
+            if op.kind != "scatter" or op.spec["fn"] != "index_copy" or op.spec["point"]:
+                continue
+            state, index, update = op.inputs
+            t, box = outputs[0]
+            reads = meta[-1]["reads"]
+            if (box.ranges or t != meta[-1]["classes"][op.outputs[0]]
+                    or (r, box) not in self.plan.outputs.get(t, ()) or (r, box) not in self.plan.inputs.get(state, ())
+                    or reads[state].ranges or reads[index].ranges or index not in self.constant_inputs
+                    or not any(c == update and meta[-2]["writes"].get(o) == reads[update]
+                               for o, c in meta[-2]["classes"].items())):
+                continue
+            positions = self.constant_inputs[index].flatten().tolist()
+            count = len(positions)
+            if not count or positions != list(range(positions[0], positions[0] + count)):
+                continue
+            dim, first = op.spec["dim"], positions[0]
+            dst = self.view(self.L.tile(r, t, box), r, box)
+            if dst is None or first < 0 or first + count > dst.size(dim):
+                continue
+            target = dst.narrow(dim, first, count)
+            if list(target.shape) != self.dense_shape(update, reads[update]) or target.dtype != self.dtypes[update]:
+                continue
+            dst.copy_(self.read(self.L.tile(r, state, box), r, box))
+            self.indexed_writes[k] = (update, reads[update]), dim, first, count
 
     def place_input(self, t, value):
         g, r = self.g, self.rank
