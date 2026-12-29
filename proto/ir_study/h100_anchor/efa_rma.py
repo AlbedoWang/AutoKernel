@@ -1,11 +1,12 @@
-"""Symmetric staging for two-way, cross-host decoder exchanges."""
+"""Symmetric staging for cross-host decoder exchanges."""
 from pathlib import Path
 from types import SimpleNamespace
 
 import torch
 import torch.distributed as dist
 
-from proto.ir_study.common.cost import pair_payload
+from proto.ir_study.common.cases import WORLD
+from proto.ir_study.common.cost import nbytes, pair_payload
 from proto.ir_study.common.topology import pair_price, remote
 
 
@@ -39,8 +40,41 @@ def layout(g, tasks, nodes, world, layers, repeated):
     return slots, max(cursor)
 
 
+def _input_permutations(ex, layers, base):
+    """Equal-sized remote permutations of resident input shards, one send and receive per member."""
+    slots = {}
+    if ex.world != 2 * WORLD or layers < 2:
+        return slots, base
+    cursor = [base] * ex.world
+    for k, node in enumerate(ex.s1["nodes"]):
+        ranks = {d for _, d in node["res"]}
+        if (len(ranks) <= 2 or node["deps"] or k not in ex.phase
+                or not node["name"].startswith("nccl:p2p ")):
+            continue
+        moves = [ex.plan.tasks[j] for j in node["tasks"]]
+        t = moves[0].tensor
+        if (t not in ex.plan.inputs or t in ex.case.params or ex.g.tensors[t].dtype != "bf16"
+                or any(m.tensor != t or m.coverage is not None for m in moves)):
+            continue
+        edges = [m for m in moves if remote((m.src, m.dst))]
+        dst = {m.src: m.dst for m in edges}
+        if len(edges) != len(ranks) or set(dst) != ranks or set(dst.values()) != ranks:
+            continue
+        sizes = {nbytes(ex.g, t, m.box) for m in edges}
+        if len(sizes) != 1 or not min(sizes):
+            continue
+        size, = sizes
+        stride = (size + 8 + 255) // 256 * 256
+        start = max(cursor[d] for d in ranks)
+        for d in ranks:
+            cursor[d] = start + (4 + layers % 2) * stride
+        if ex.rank in ranks:
+            slots[k] = dst[ex.rank], start, size, stride
+    return slots, max(cursor)
+
+
 class Exchanges:
-    def __init__(self, rank, world, layers, slots, size):
+    def __init__(self, rank, world, layers, slots, size, permutations):
         import importlib.util
         import sysconfig
         from autokernel.codegen.build import compile_so
@@ -71,13 +105,17 @@ class Exchanges:
         self.direct = set()
         self.slots = {k: (a + b - rank, start, n, stride)
                       for k, (a, b, start, n, stride) in slots.items() if rank in (a, b)}
+        self.slots.update(permutations)
         if rank == 0:
+            print("NVSHMEM local input permutations", len(permutations), flush=True)
             print("NVSHMEM pair groups", len(slots), "bytes per rank", size,
                   "stripes", self.rails, flush=True)
 
     def slot_index(self, layer):
         # The next bidirectional exchange proves the peer has consumed the previous
-        # slot. Also separate the last and first layers across CUDA graph replays.
+        # slot. For permutations both hosts join all local ranks at each layer,
+        # so a host cannot advance twice without the other consuming one window.
+        # Separate the last and first layers across CUDA graph replays as well.
         return 2 if self.layers % 2 and layer == self.layers - 1 else layer % 2
 
     def receive(self, k, layer, dtype):

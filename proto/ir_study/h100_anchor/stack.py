@@ -617,11 +617,12 @@ class Stack(Executor):
                     if self.plan.tasks[nodes[k]["tasks"][0]].tensor not in self.retained}
         self.rma = None
         if remote(range(self.world)):
-            from proto.ir_study.h100_anchor.efa_rma import Exchanges, layout
+            from proto.ir_study.h100_anchor.efa_rma import Exchanges, _input_permutations, layout
             slots, size = layout(self.g, self.plan.tasks, nodes, self.world, len(arenas),
                                  (self.fetch_phase[0] & backward) | self.fixed)
-            if slots:
-                self.rma = Exchanges(self.rank, self.world, len(arenas), slots, size)
+            permutations, size = _input_permutations(self, len(arenas), size)
+            if size:
+                self.rma = Exchanges(self.rank, self.world, len(arenas), slots, size, permutations)
         exchanges = dict(_direct_exchanges(self)) if remote(range(self.world)) else {}
         self._receivers(exchanges)
         gradients = _gradient_nodes(self, exchanges)
@@ -867,7 +868,9 @@ class Stack(Executor):
         rank, tasks = self.rank, self.plan.tasks
         send = [j for j in js if tasks[j].src == rank]
         recv = [j for j in js if tasks[j].dst == rank]
-        if len(members) != 2 or [tasks[j].tensor for j in send] != [tasks[j].tensor for j in recv]:
+        if len(members) != 2 and (self.rma is None or self._node not in self.rma.slots or len(send) != 1):
+            raise ValueError("expected a balanced remote permutation")
+        if [tasks[j].tensor for j in send] != [tasks[j].tensor for j in recv]:
             raise ValueError("inconsistent peer order")
         chunks = []
         for j in send:
@@ -941,6 +944,18 @@ class Stack(Executor):
         if self.rma is not None and k in self.rma.slots:
             members = sorted(d for _, d in nd["res"])
             op = nd["name"].split()[0]
+            if len(members) > 2:
+                # The input is immutable and already visible at the host barrier.
+                cross = [j for j in js if remote((tasks[j].src, tasks[j].dst))]
+                local = [j for j in js if j not in cross and tasks[j].dst == self.rank]
+                if local:
+                    with torch.cuda.stream(self.copy_stream):
+                        for j in local:
+                            self.ce(j)
+                self._exchange(members, None, cross, False)
+                if local:
+                    torch.cuda.current_stream().wait_stream(self.copy_stream)
+                return
             if op == "nccl:reduce-scatter":
                 first = [(j, tasks[j]) for j in js if tasks[j].tensor == tasks[js[0]].tensor]
                 mine = [j for j, mv in first if mv.dst == self.rank]
