@@ -200,6 +200,35 @@ def _reuse(ex, layers):
     return names, fixed
 
 
+def _boundary_transfers(out, middle):
+    """Move independent RDMA reads and terminal gradient folds across the stack."""
+    early, late = set(), set()
+    if not remote(range(out.world)):
+        return early, late
+    nodes = out.s1["nodes"]
+    users = defaultdict(set)
+    for k, parents in out.deps.items():
+        for parent in parents:
+            users[parent].add(k)
+    # Leave cross-rank flag lifetimes inside their original section.
+    flags = {i for k, p, _, _ in out._remote_edges() for i in (k, p)}
+    for k in middle - flags:
+        node = nodes[k]
+        if node["kind"] != "nccl" or not remote([d for _, d in node["res"]]):
+            continue
+        names = {out.plan.tasks[j].tensor for j in node["tasks"]}
+        if not out.deps[k] and names <= set(out.case.params):
+            early.add(k)
+        elif names <= out.pairing.keys() and all(
+            f in middle and f not in flags and nodes[f]["kind"] == "merge" and not users[f]
+            and all(out.plan.tasks[j].tensor in names for j in nodes[f]["tasks"])
+            for f in users[k]
+        ):
+            late.add(k)
+            late.update(users[k])
+    return early, late
+
+
 def _assemble(owner, tensor, placements, blocks):
     """Untimed readback. Equal boxes must contain identical data before de-duplication."""
     from proto.ir_study.common.builders import covers

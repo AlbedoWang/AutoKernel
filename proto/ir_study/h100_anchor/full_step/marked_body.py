@@ -1,5 +1,5 @@
 import gzip, pickle, torch
-from proto.ir_study.h100_anchor.stack import Stack
+from proto.ir_study.h100_anchor.stack import Stack, _boundary_transfers
 from autokernel.price.machine import load as machine
 from proto.ir_study.common.cost import Blocks
 from proto.ir_study.common.builders import make_box
@@ -110,6 +110,17 @@ def build(case,layers,names,rot,ends,tok,labels,symm,rank):
         roots,final=r,f
     assert roots and final and roots.isdisjoint(final)
     sections=[[item for item in out.order if (0 if item[1] in roots else 2 if item[1] in final else 1)==j] for j in range(3)]
+    early,late=_boundary_transfers(out,set(out.deps)-roots-final)
+    before=[item for item in sections[1] if item[1] in early]
+    after=[item for item in sections[1] if item[1] in late]
+    sections[1]=[item for item in sections[1] if item[1] not in early | late]
+
+    def transfer(order):
+        if order:
+            stream=out.nccl_stream
+            stream.wait_stream(torch.cuda.current_stream())
+            out._submit(order,{"nccl":stream,"compute":stream},False)
+
     loss_nodes={k for i,k in out.node_of.items() if any(p.tensor=="loss" for p in out.rp.writes[i])}
     cut,=[i+1 for i,(queue,k) in enumerate(sections[1]) if queue=="compute" and k in loss_nodes]
     _log("loss boundary",out.s1["nodes"][sections[1][cut-1][1]]["name"])
@@ -138,6 +149,7 @@ def build(case,layers,names,rot,ends,tok,labels,symm,rank):
         symm.barrier()
         section(1)
         connect(out,dx,ex,'dX1')
+        transfer(after)
     ex.head=head
     def step():
         out.place_input("tok",tok)
@@ -146,10 +158,12 @@ def build(case,layers,names,rot,ends,tok,labels,symm,rank):
         ex.bind(*arenas[0],symm)
         connect(out,emb,ex,'X0')
         symm.barrier()
+        transfer(before)
         ex.stack()
         ex.bind(*arenas[0],symm)
         connect(ex,'dX0',out,dy)
         symm.barrier()
+        # Join all exterior streams before the optimizer reads its gradients.
         section(2)
         return out.output('loss',edge(out,'loss'))
     ex.exterior=out
