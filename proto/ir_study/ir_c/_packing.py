@@ -386,5 +386,8 @@ def packed_candidates(owners, layers, boundary, width):
                 ranked.append((score, i, key, trial))
     if not ranked:
         raise ValueError("no physical realization meets the parameter storage constraints")
+    from proto.ir_study.ir_c._refine import _coverage, _representatives
+
     programs = list(owners.values())
-    return {trial: programs[i] for _, i, _, trial in sorted(ranked)[:width]}
+    ranked = _representatives(sorted(ranked), lambda row: _coverage(row[3].g, programs[row[1]]))
+    return {trial: programs[i] for _, i, _, trial in ranked[:width]}

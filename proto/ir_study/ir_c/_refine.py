@@ -18,7 +18,7 @@ from proto.ir_study.ir_c._neighborhood import (_coarser, _joins, _layouts, _lift
                                                _sums, _tiles)
 from proto.ir_study.ir_c._queues import _endpoints, _ready_order
 from proto.ir_study.ir_c.coarsen import _reduction_partitions, macro_program
-from proto.ir_study.ir_c.ir import timed
+from proto.ir_study.ir_c.ir import is_spatial, timed
 from proto.ir_study.ir_c.lns import Moves, _log_search
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.spatial import SpatialSpace
@@ -270,6 +270,23 @@ def _recombined_starts(space, lambdas, limit):
         print("restricted sweep elapsed", time.monotonic()-start, flush=True)
 
 
+def _coverage(g, program):
+    """Spatial partition count of each contraction in program order."""
+    return tuple((f.op, math.prod(d.n for d in f.digits if is_spatial(d)))
+                 for f in program.families if g.op_by_name(f.op).kind in CONTRACTING)
+
+
+def _representatives(ranked, key):
+    """Give distinct contraction coverages a first pass before filling with local variants."""
+    seen = set()
+    first, extra = [], []
+    for item in ranked:
+        group = key(item)
+        (extra if group in seen else first).append(item)
+        seen.add(group)
+    return first + extra
+
+
 def _shortlist(space, layers, boundary, width):
     """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
@@ -281,7 +298,8 @@ def _shortlist(space, layers, boundary, width):
         from proto.ir_study.ir_c._packing import _parameter_stack
 
     def best():
-        return sorted(frontier, key=lambda p: frontier[p][0])
+        ranked = sorted(frontier, key=lambda p: frontier[p][0])
+        return _representatives(ranked, partial(_coverage, space.g)) if distributed else ranked
 
     def consider(proposals, parent=None):
         batch = list(dict.fromkeys(p for p in proposals if p not in seen))
@@ -293,8 +311,14 @@ def _shortlist(space, layers, boundary, width):
                 tiles = [(f.op, d.axis, d.n, d.shift) for f in proposal.families for _, d in timed(f.digits)]
                 print("priced", result[0], result[2], len(tiles), tiles, flush=True)
                 initial[proposal] = result[2]
-                if len(frontier) == width and result[0] >= frontier[best()[-1]][0]:
-                    continue
+                if len(frontier) == width:
+                    if not distributed and result[0] >= frontier[best()[-1]][0]:
+                        continue
+                    if distributed:
+                        group = _coverage(space.g, proposal)
+                        peers = [frontier[p][0] for p in frontier if _coverage(space.g, p) == group]
+                        if peers and result[0] >= max(min(peers), frontier[best()[-1]][0]):
+                            continue
                 if distributed and _parameter_stack(result[1]) is None:
                     continue
                 frontier[proposal] = result[:2]
@@ -324,7 +348,8 @@ def _shortlist(space, layers, boundary, width):
                     pending.update(dict.fromkeys(_sums(space, seed)))
             if index == 0:
                 pending.update(dict.fromkeys(_rotations(moves, seed)))
-            if len(pending) >= 2 * workers or index + 1 == len(starts):
+            # The distributed seeds are independent. Avoid draining the worker pool at each batch.
+            if (not distributed and len(pending) >= 2 * workers) or index + 1 == len(starts):
                 consider(pending)
                 pending.clear()
                 print("spatial", index, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
