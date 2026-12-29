@@ -153,6 +153,27 @@ def _direct_exchanges(ex):
             yield k, direct
 
 
+def _gradient_nodes(ex, exchanges):
+    """Only private exchanges ending in terminal gradient folds use the gradient stream."""
+    if not exchanges:
+        return set()
+    users = defaultdict(set)
+    for k, parents in ex.deps.items():
+        for parent in parents:
+            users[parent].add(k)
+    nodes = ex.s1["nodes"]
+    group = set()
+    for k in exchanges:
+        folds = users[k]
+        if folds and all(not users[f] and nodes[f]["kind"] == "merge"
+                         and all(getattr(ex.plan.tasks[j], "tensor", None) in ex.case.paired
+                                 and ex.rp.writes[j][0].cov is None for j in nodes[f]["tasks"])
+                         for f in folds):
+            group.add(k)
+            group.update(folds)
+    return group
+
+
 def _reuse(ex, layers):
     """Identify repeated RDMA reads in a training stack before placing its prefetches."""
     if not remote(range(ex.world)):
@@ -452,7 +473,7 @@ class Stack(Executor):
                                 self.own[side].append((src, dst, part))
                 layout.tiles[r, t] = targets
 
-    def _receivers(self):
+    def _receivers(self, exchanges):
         self._receiver_geometry()
         r = self.rank
         for t in self.case.params:
@@ -473,7 +494,7 @@ class Stack(Executor):
         self.partials, self.exchanges = {}, {}
         if not remote(range(self.world)):
             return
-        for k, direct in _direct_exchanges(self):
+        for k, direct in exchanges.items():
             if not self.local(k):
                 continue
             js = self.s1["nodes"][k]["tasks"]
@@ -574,7 +595,16 @@ class Stack(Executor):
                                  (self.fetch_phase[0] & backward) | self.fixed)
             if slots:
                 self.rma = Exchanges(self.rank, self.world, len(arenas), slots, size)
-        self._receivers()
+        exchanges = dict(_direct_exchanges(self)) if remote(range(self.world)) else {}
+        self._receivers(exchanges)
+        gradients = _gradient_nodes(self, exchanges)
+        for k in gradients:
+            nodes[k] = dict(nodes[k], res=[("gradient", d) for _, d in nodes[k]["res"]])
+        self.grad_queue = gradients.intersection(self.engine)
+        if self.grad_queue:
+            self.grad_stream = torch.cuda.Stream()
+        if self.rank == 0 and self.exchanges:
+            print("AK deferred gradient groups", len(self.grad_queue & self.exchanges.keys()), flush=True)
         self.fetch_phase[1] = backward
         self.own[1] = [item for item in self.own[1] if item[0].tensor not in self.retained]
         if self.rank == 0 and self.efa_stream is not None:
@@ -593,25 +623,6 @@ class Stack(Executor):
             starts, _ = _fill_gaps(nodes, self.deps, work, self.fetch_phase[following])
             order = self.orders[side] + [(self.engine[k], k) for k in self.loads[following]]
             self.lookahead[side, following] = sorted(order, key=lambda item: (starts[item[1]], self.s1["nodes"][item[1]]["order"]))
-        self.grad_queue = set()
-        if self.exchanges:
-            # Only terminal, private gradient folds can leave the compute stream.
-            users = defaultdict(set)
-            for k, parents in self.deps.items():
-                for parent in parents:
-                    users[parent].add(k)
-            for k in self.exchanges:
-                folds = users[k]
-                if folds and all(not users[f] and nodes[f]["kind"] == "merge"
-                                 and all(getattr(self.plan.tasks[j], "tensor", None) in self.case.paired
-                                         and self.rp.writes[j][0].cov is None for j in nodes[f]["tasks"])
-                                 for f in folds):
-                    self.grad_queue.add(k)
-                    self.grad_queue.update(folds)
-            if self.grad_queue:
-                self.grad_stream = torch.cuda.Stream()
-            if self.rank == 0:
-                print("AK deferred gradient groups", len(self.grad_queue & self.exchanges.keys()), flush=True)
         self.available = {k: torch.cuda.Event() for k in self.loads[0]}
         active = {k for k, side in self.phase.items() if not side}
         follow = self.steps[1][1]

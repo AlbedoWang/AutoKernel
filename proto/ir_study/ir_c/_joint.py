@@ -14,7 +14,7 @@ from proto.ir_study.common.topology import collective_time, p2p_time, pair_price
 from proto.ir_study.common.plan import Compute, Move
 from proto.ir_study.h100_anchor.execute import axis_map, ivs, project
 from proto.ir_study.h100_anchor.plans import report_json
-from proto.ir_study.h100_anchor.stack import Stack, _direct_exchanges, _fill_gaps, _reuse
+from proto.ir_study.h100_anchor.stack import Stack, _direct_exchanges, _fill_gaps, _gradient_nodes, _reuse
 from proto.ir_study.ir_c._queues import _decode, _endpoints, _phase
 
 
@@ -146,6 +146,8 @@ def _physical(run, phases, loads, layers):
                     paired[k] = price[1], price[2], size
                 elif price and k in repeated and op == "nccl:rotation":
                     node.dur = _collective_time(blocks.m, node, size) + 2 * stream(2 * size)
+    for k in _gradient_nodes(executor, private):
+        nodes[k].res = tuple(("gradient", d) for _, d in nodes[k].res)
     return nodes, (sizes, paired)
 
 
@@ -161,7 +163,7 @@ def _region(run, nodes, transfers, phases, loads, side, following, cold):
     """Compute queue-service constraints and the HBM traffic of overlapping peer transfers in microseconds."""
     sizes, paired = transfers
     work, traffic, link = Counter(), Counter(), Counter()
-    payload_time, packing = Counter(), Counter()
+    payload_time, packing, network = Counter(), Counter(), Counter()
     release = {}
     m = run.blocks.m
     active = phases[side] | (loads[following] if following is not None else set())
@@ -194,6 +196,8 @@ def _region(run, nodes, transfers, phases, loads, side, following, cold):
             if not local:
                 release[k] = min(library, run.blocks.launch)
             for resource in node.res:
+                if not local:
+                    network[resource[1]] += library * 1e6
                 if per_rank is not None:
                     # The call is group-wide. Staging and NCCL memory traffic depend on the local messages.
                     traffic[resource] += 3 * per_rank[resource[1]] * 1e6 / m.memories["hbm"].peak
@@ -240,7 +244,7 @@ def _region(run, nodes, transfers, phases, loads, side, following, cold):
             # In mixed queues use the larger of the two NCCL pressures, counting the overlap only once.
             traffic["nccl", d] = packing[d] + max(traffic["nccl", d], lost)
     for d in sorted(d for engine, d in work if engine == "compute"):
-        queues = [r for r in (("copy", d), ("copy_src", d), ("nccl", d), ("efa", d)) if work[r] > 0]
+        queues = [r for r in (("copy", d), ("copy_src", d), ("nccl", d), ("efa", d), ("gradient", d)) if work[r] > 0]
         if work["nccl", d]:
             lines.add((0., link["nccl", d] + max(link["copy", d], link["copy_src", d])))
         # Over a span t, two queues busy for c and q overlap for at least c + q - t.
@@ -266,10 +270,13 @@ def _region(run, nodes, transfers, phases, loads, side, following, cold):
         else:
             incoming_end = max((n.finish for n in _window(nodes, loads[following])[1]), default=0.) * 1e6
             floor = max([incoming_end] + [active_work[r] + t for r, t in incoming.items()])
+    # Separate streams can overlap staging and local folds but share one NIC per rank.
+    if any(e == "gradient" for e, _ in work):
+        floor = max(floor, max(network.values(), default=0.))
     # Model admission separately from ongoing service. The launch of a new
     # communication kernel may have to wait out a full wave of attention.
     occupied = set()
-    if any(e == "efa" for e, _ in work):
+    if any(e in ("efa", "gradient") for e, _ in work):
         for k in phases[side]:
             if nodes[k].kind != "compute":
                 continue
@@ -371,7 +378,7 @@ def _early_sends(nodes, controls, phases, loads, regions, layers):
                 parents[j].add(i)
         targets = defaultdict(set)
         for k in sorted(active):
-            if nodes[k].res[0][0] == "efa":
+            if nodes[k].kind == "nccl" and nodes[k].res[0][0] in ("efa", "gradient"):
                 targets[nodes[k].name].add(k)
         for group in targets.values():
             early, todo = set(group), list(group)
