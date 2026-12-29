@@ -75,6 +75,11 @@ def _trial(space, parent, program, proposed, layers, boundary):
                     if "nccl:reduce-scatter" in g.options and "nccl:rotation" in g.options}
         if exchange:
             routes.extend(({**choices, **exchange}, False) for choices, serial in tuple(routes) if not serial)
+        # Native and exchange overrides can produce identical maps. Replay each once.
+        unique = {}
+        for choices, serial in routes:
+            unique.setdefault((frozenset(choices.items()), serial), (choices, serial))
+        routes = unique.values()
     trials = []
     for choices, serial in routes:
         run = cost._Run(space.case, plan, space.blocks, choices, serial=serial) if choices else base
@@ -284,14 +289,14 @@ def _shortlist(space, layers, boundary, width):
     frontier, seen, initial = {}, set(), {}
     distributed = remote(range(math.prod(size for _, size in space.mesh)))
     if distributed:
-        from proto.ir_study.ir_c._packing import _parameter_stack
+        from proto.ir_study.ir_c._packing import _parameter_stack, _shared_scatters
 
     # A replicated projection can win before compatible products and reductions
     # are packed. Give each family its own beam until the joint physical solve.
     def best(limit=width):
         ranked = sorted(frontier, key=lambda p: frontier[p][0])
         result = []
-        for group in (False, True):
+        for group in sorted({frontier[p][2] for p in ranked}):
             result.extend([p for p in ranked if frontier[p][2] == group][:limit])
         return result
 
@@ -305,7 +310,7 @@ def _shortlist(space, layers, boundary, width):
                 tiles = [(f.op, d.axis, d.n, d.shift) for f in proposal.families for _, d in timed(f.digits)]
                 print("priced", result[0], result[2], len(tiles), tiles, flush=True)
                 initial[proposal] = result[2]
-                group = distributed and _partitioned(space.g, proposal)
+                group = (_partitioned(space.g, proposal), _shared_scatters(result[1])) if distributed else False
                 peers = [p for p in frontier if frontier[p][2] == group]
                 if len(peers) == width:
                     worst = max(reversed(peers), key=lambda p: frontier[p][0])
@@ -373,13 +378,13 @@ def _refine(space, layers, boundary, *, width=5):
         owners.update(_shortlist(candidate, layers, boundary, width))
     distributed = remote(range(math.prod(n for _, n in space.mesh)))
     if distributed:
-        from proto.ir_study.ir_c._packing import packed_candidates
+        from proto.ir_study.ir_c._packing import _shared_scatters, packed_candidates
         owners = packed_candidates(owners, layers, boundary, width)
     scheduled = _schedule(list(owners), layers, boundary)
     if distributed:
         for score, trial in scheduled:
             print("joint replay", score, "partitioned", _partitioned(trial.g, owners[trial]),
-                  "nodes", len(trial.nodes), flush=True)
+                  "scatters", _shared_scatters(trial, packed=True), "nodes", len(trial.nodes), flush=True)
         # Store actual prefetch and staging costs in the replay of the selected program.
         run = scheduled[0][1]
         phases, loads = _partition(run, boundary[0])
