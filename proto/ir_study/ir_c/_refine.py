@@ -270,21 +270,10 @@ def _recombined_starts(space, lambdas, limit):
         print("restricted sweep elapsed", time.monotonic()-start, flush=True)
 
 
-def _coverage(g, program):
-    """Spatial partition count of each contraction in program order."""
-    return tuple((f.op, math.prod(d.n for d in f.digits if is_spatial(d)))
-                 for f in program.families if g.op_by_name(f.op).kind in CONTRACTING)
-
-
-def _representatives(ranked, key):
-    """Give distinct contraction coverages a first pass before filling with local variants."""
-    seen = set()
-    first, extra = [], []
-    for item in ranked:
-        group = key(item)
-        (extra if group in seen else first).append(item)
-        seen.add(group)
-    return first + extra
+def _partitioned(g, program):
+    """Whether every contraction divides its work over the whole mesh."""
+    return all(math.prod(d.n for d in f.digits if is_spatial(d)) == g.mesh.world
+               for f in program.families if g.op_by_name(f.op).kind in CONTRACTING)
 
 
 def _shortlist(space, layers, boundary, width):
@@ -297,9 +286,14 @@ def _shortlist(space, layers, boundary, width):
     if distributed:
         from proto.ir_study.ir_c._packing import _parameter_stack
 
-    def best():
+    # A replicated projection can win before compatible products and reductions
+    # are packed. Give each family its own beam until the joint physical solve.
+    def best(limit=width):
         ranked = sorted(frontier, key=lambda p: frontier[p][0])
-        return _representatives(ranked, partial(_coverage, space.g)) if distributed else ranked
+        result = []
+        for group in (False, True):
+            result.extend([p for p in ranked if frontier[p][2] == group][:limit])
+        return result
 
     def consider(proposals, parent=None):
         batch = list(dict.fromkeys(p for p in proposals if p not in seen))
@@ -311,19 +305,17 @@ def _shortlist(space, layers, boundary, width):
                 tiles = [(f.op, d.axis, d.n, d.shift) for f in proposal.families for _, d in timed(f.digits)]
                 print("priced", result[0], result[2], len(tiles), tiles, flush=True)
                 initial[proposal] = result[2]
-                if len(frontier) == width:
-                    if not distributed and result[0] >= frontier[best()[-1]][0]:
+                group = distributed and _partitioned(space.g, proposal)
+                peers = [p for p in frontier if frontier[p][2] == group]
+                if len(peers) == width:
+                    worst = max(reversed(peers), key=lambda p: frontier[p][0])
+                    if result[0] >= frontier[worst][0]:
                         continue
-                    if distributed:
-                        group = _coverage(space.g, proposal)
-                        peers = [frontier[p][0] for p in frontier if _coverage(space.g, p) == group]
-                        if peers and result[0] >= max(min(peers), frontier[best()[-1]][0]):
-                            continue
                 if distributed and _parameter_stack(result[1]) is None:
                     continue
-                frontier[proposal] = result[:2]
-                if len(frontier) > width:
-                    del frontier[best()[-1]]
+                if len(peers) == width:
+                    del frontier[worst]
+                frontier[proposal] = result[0], result[1], group
 
     lambdas, limit = (0., .25, .6, 1., 2.), 20
     if distributed:
@@ -356,19 +348,20 @@ def _shortlist(space, layers, boundary, width):
 
         for expand, args in ((_layouts, (moves,)), (_storage, (space.case, space.mesh)), (_replicas, (space,)),
                              (_coarser, (space.case, space.mesh)), (_sums, (space,)), (_joins, (space.case,))):
-            parents = [(p, frontier[p][1]) for p in best()[:2]]
+            parents = [(p, frontier[p][1]) for p in best(2)]
             for program, run in parents:
                 consider(expand(*args, program), (program, run))
             print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
         if remote(range(math.prod(moves.dims.values()))):
-            for program, parent in [(p, frontier[p][1]) for p in best()[:2]]:
+            for program, parent in [(p, frontier[p][1]) for p in best(2)]:
                 consider(_tiles(moves, program, parent), (program, parent))
             print("subgroup tiles", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
     _log_search("generated", seen)
     _log_search("scored", initial)
     for program in best():
         rank = 1 + sum(v < initial[program] for v in initial.values())
-        print("shortlist", initial[program], "raw rank", rank, "scheduled", frontier[program][0], flush=True)
+        print("shortlist", initial[program], "raw rank", rank, "scheduled", frontier[program][0],
+              "partitioned", frontier[program][2], flush=True)
     return {frontier[p][1]: p for p in best()}
 
 
@@ -384,6 +377,9 @@ def _refine(space, layers, boundary, *, width=5):
         owners = packed_candidates(owners, layers, boundary, width)
     scheduled = _schedule(list(owners), layers, boundary)
     if distributed:
+        for score, trial in scheduled:
+            print("joint replay", score, "partitioned", _partitioned(trial.g, owners[trial]),
+                  "nodes", len(trial.nodes), flush=True)
         # Store actual prefetch and staging costs in the replay of the selected program.
         run = scheduled[0][1]
         phases, loads = _partition(run, boundary[0])
