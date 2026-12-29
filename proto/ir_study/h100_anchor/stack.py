@@ -617,9 +617,13 @@ class Stack(Executor):
                     if self.plan.tasks[nodes[k]["tasks"][0]].tensor not in self.retained}
         self.rma = None
         if remote(range(self.world)):
-            from proto.ir_study.h100_anchor.efa_rma import Exchanges, _input_permutations, layout
-            slots, size = layout(self.g, self.plan.tasks, nodes, self.world, len(arenas),
-                                 (self.fetch_phase[0] & backward) | self.fixed)
+            from proto.ir_study.h100_anchor.efa_rma import Exchanges, _input_permutations, _reduction_batches, layout
+            self.reduction_batches = _reduction_batches(self, nodes) if len(arenas) >= 2 else {}
+            transfers = [dict(n, tasks=self.reduction_batches[k]) if k in self.reduction_batches else n
+                         for k, n in enumerate(nodes)]
+            skip = {k for k, js in self.reduction_batches.items() if not js}
+            slots, size = layout(self.g, self.plan.tasks, transfers, self.world, len(arenas),
+                                 (self.fetch_phase[0] & backward) | self.fixed | skip)
             permutations, size = _input_permutations(self, len(arenas), size)
             if size:
                 self.rma = Exchanges(self.rank, self.world, len(arenas), slots, size, permutations)
@@ -932,7 +936,9 @@ class Stack(Executor):
             return super().run_node(k)
         self._node = k
         nd, tasks = self.s1["nodes"][k], self.plan.tasks
-        js = nd["tasks"]
+        js = self.reduction_batches.get(k, nd["tasks"])
+        if not js:
+            return
         if nd["kind"] == "compute" and len(js) > 1 and k not in self.fused:
             return self._products(js)
         if nd["kind"] == "merge" and isinstance(tasks[js[-1]], Compute):

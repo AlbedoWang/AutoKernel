@@ -1,4 +1,5 @@
 """Symmetric staging for cross-host decoder exchanges."""
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,6 +9,46 @@ import torch.distributed as dist
 from proto.ir_study.common.cases import WORLD
 from proto.ir_study.common.cost import nbytes, pair_payload
 from proto.ir_study.common.topology import pair_price, remote
+
+
+def _reduction_batches(ex, nodes):
+    """Coalesce private outputs of the same producers only at a measured NVSHMEM price."""
+    from proto.ir_study.common.plan import Merge
+
+    readers = defaultdict(set)
+    for j, reads in ex.rp.reads.items():
+        for part, _ in reads:
+            readers[part].add(j)
+
+    def private(i):
+        src, box = ex.rp.reads[i][0]
+        others = readers[src] - {i}
+        if src.box != box or len(src.buf) != 1 or len(others) != 1:
+            return False
+        j, = others
+        return isinstance(ex.plan.tasks[j], Merge) and ex.rp.base(j) is src
+
+    groups = defaultdict(list)
+    for k, node in enumerate(nodes):
+        if (k not in ex.phase or not node["name"].startswith("nccl:all-reduce ")
+                or len(node["res"]) != 2 or len(node["tasks"]) != 2):
+            continue
+        ranks = tuple(d for _, d in node["res"])
+        if remote(ranks) and all(private(i) for i in node["tasks"]):
+            groups[ex.phase[k], ranks, tuple(node["deps"])].append(k)
+    batches = {}
+    for ids in groups.values():
+        if len(ids) < 2:
+            continue
+        ids.sort(key=lambda k: nodes[k]["order"])
+        js = [j for k in ids for j in nodes[k]["tasks"]]
+        size = pair_payload(ex.g, [ex.plan.tasks[j] for j in js])
+        price = pair_price("all_reduce", size) if size else None
+        if not price or price[0] != "nvshmem" or price[1] >= sum(nodes[k]["dur"] for k in ids):
+            continue
+        batches[ids[0]] = js
+        batches.update((k, []) for k in ids[1:])
+    return batches
 
 
 def layout(g, tasks, nodes, world, layers, repeated):
