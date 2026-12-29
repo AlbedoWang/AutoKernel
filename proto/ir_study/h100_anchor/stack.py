@@ -221,6 +221,33 @@ def _reuse(ex, layers):
     return names, fixed
 
 
+def _gather_batches(ex, order):
+    """Group complete, equal-shard weight gathers in steady-state lookahead order."""
+    batches = defaultdict(list)
+    tasks = ex.plan.tasks
+    for engine, k in order:
+        if engine != "efa" or k not in ex.fetch_phase[0]:
+            continue
+        node = ex.s1["nodes"][k]
+        members = tuple(sorted(d for _, d in node["res"]))
+        if len(members) <= 2 or node["deps"] or not node["name"].startswith("nccl:all-gather "):
+            continue
+        js = node["tasks"]
+        t = tasks[js[0]].tensor
+        if t not in ex.retained or any(tasks[j].tensor != t for j in js):
+            continue
+        pieces = {(tasks[j].src, ex.rp.reads[j][0][1]) for j in js}
+        edges = {(tasks[j].src, tasks[j].dst) for j in js}
+        if (len(pieces) != len(members) or len(edges) != len(js)
+                or edges != {(a, b) for a in members for b in members if a != b}
+                or len({nbytes(ex.g, t, box) for _, box in pieces}) != 1
+                or any(len(ex.static.meeting(d, t, box)) != 1 for d, box in pieces)):
+            continue
+        batches[members, ex.dtypes[t]].append(k)
+    return {k: group if i == 0 else () for group in batches.values() if len(group) > 1
+            for i, k in enumerate(group)}
+
+
 def _boundary_transfers(out, middle):
     """Move independent RDMA reads and terminal gradient folds across the stack."""
     early, late = set(), set()
@@ -623,6 +650,7 @@ class Stack(Executor):
             starts, _ = _fill_gaps(nodes, self.deps, work, self.fetch_phase[following])
             order = self.orders[side] + [(self.engine[k], k) for k in self.loads[following]]
             self.lookahead[side, following] = sorted(order, key=lambda item: (starts[item[1]], self.s1["nodes"][item[1]]["order"]))
+        self.gather_batches = _gather_batches(self, self.lookahead.get((False, False), ())) if self.retained else {}
         self.available = {k: torch.cuda.Event() for k in self.loads[0]}
         active = {k for k, side in self.phase.items() if not side}
         follow = self.steps[1][1]
@@ -783,6 +811,31 @@ class Stack(Executor):
                 self.frontier = None
             super()._submit([(engine, k)], future, nvtx)
 
+    def _gather_weights(self, group):
+        """Gather rank-major, then deliver only the remote slices to the existing layer tiles."""
+        nodes, tasks, rank = self.s1["nodes"], self.plan.tasks, self.rank
+        members = tuple(sorted(d for _, d in nodes[group[0]]["res"]))
+        sources = []
+        for k in group:
+            j = next(i for i in nodes[k]["tasks"] if tasks[i].src == rank)
+            t, box = tasks[j].tensor, self.rp.reads[j][0][1]
+            sources.append(self.read(self.static.tile(rank, t, box), rank, box))
+        lengths = [v.numel() for v in sources]
+        send = sources[0].new_empty((sum(lengths),))
+        for dst, src in zip(send.split(lengths), sources, strict=True):
+            dst.view_as(src).copy_(src)
+        received = send.new_empty((len(members) * send.numel(),))
+        dist.all_gather_into_tensor(received, send, group=self.pgs[members])
+        blocks = received.view(len(members), -1).split(lengths, dim=1)
+        for k, block in zip(group, blocks, strict=True):
+            for j in nodes[k]["tasks"]:
+                mv = tasks[j]
+                if mv.dst != rank or (part := self._received(j)) is None:
+                    continue
+                t, box = mv.tensor, self.rp.reads[j][0][1]
+                value = block[members.index(mv.src)].view(self.dense_shape(t, box))
+                self.write(self.L.tile(rank, t, part), part, self.restrict(t, value, box, part))
+
     def _products(self, js):
         views = [self._matrix(j) for j in js]
         if any(v is None for v in views):
@@ -936,7 +989,11 @@ class Stack(Executor):
             return
         if k in self.fetches:
             self._activate(self.idx + 1)
-            self._execute(k)
+            if self.idx and k in self.gather_batches:
+                if group := self.gather_batches[k]:
+                    self._gather_weights(group)
+            else:
+                self._execute(k)
             self._activate(self.idx)
             return
         if self.idx == 0:
