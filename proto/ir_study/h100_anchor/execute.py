@@ -482,6 +482,7 @@ class Executor:
                 else:
                     p.buf = self.L.state(p, [(p.tensor, self.dtypes[p.tensor])])
         # Only a terminal, rank-local fold may consume a private receive buffer.
+        self.host_reductions = {}
         self.private_receives = {}
         self.local_folds = set()
         if world > WORLD:
@@ -732,6 +733,9 @@ class Executor:
                 stream.wait_stream(comp)
         self.signal_stream.wait_stream(comp)
         self._submit(self.order, streams, nvtx)
+        if self.host_reductions:
+            rma, _, _ = next(iter(self.host_reductions.values()))
+            rma.lib.quiet(self.nccl_stream.cuda_stream)
         for stream in streams.values():
             if stream is not comp:
                 comp.wait_stream(stream)
@@ -1249,7 +1253,19 @@ class Executor:
         if v is None:
             raise NotImplementedError(f"all-reduce of {src_p.tensor}{box}: the own partial is not one view")
         buf = v.contiguous()
-        dist.all_reduce(buf, group=pg)
+        if self._node in self.host_reductions:
+            rma, key, local = self.host_reductions[self._node]
+            flat = buf.view(-1)
+            part = flat[:rma.slots[key][2] // buf.element_size()]
+            if local is None:
+                flat.add_(rma.exchange(key, 0, [flat]))
+            else:
+                shard = rma.private_source(key, part)
+                dist.reduce_scatter_tensor(shard, flat, group=local)
+                total = rma.exchange(key, 0, [shard]).add_(shard)
+                dist.all_gather_into_tensor(flat, total, group=local)
+        else:
+            dist.all_reduce(buf, group=pg)
         if buf.data_ptr() != v.data_ptr():
             v.copy_(buf)
         for i, mv in tasks:
@@ -1500,6 +1516,10 @@ def main():
     from torch._dynamo.utils import counters
     size = max(max(ex.L.size.values()) for ex in exs)
     symm = symmetric_group()
+    reductions = None
+    if world == 2 * WORLD:
+        from proto.ir_study.h100_anchor.efa_rma import _bind_reductions
+        reductions = _bind_reductions(exs)
     arena, peer_arena = symm.tensor((size,), torch.uint8)
     for ex in exs:
         ex.bind(arena, peer_arena, symm)
@@ -1654,6 +1674,8 @@ def main():
         del gr
         torch.cuda.synchronize()
         dist.barrier()
+    if reductions is not None:
+        reductions.close()
     sys.stdout.flush()
     torch.cuda.cudart().cudaProfilerStop()
     os._exit(0)

@@ -198,3 +198,54 @@ class Exchanges:
     def close(self):
         torch.cuda.synchronize()
         self.lib.close(self.arena.data_ptr())
+
+
+def _reduction_groups(ex):
+    """Factor aligned two-host sums into local shards exchanged by fixed peers."""
+    from collections import Counter
+
+    groups = {}
+    uses = Counter()
+    for k, node in enumerate(ex.s1["nodes"]):
+        if not node["name"].startswith("nccl:all-reduce "):
+            continue
+        local = tuple(sorted(d for _, d in node["res"] if d < WORLD))
+        if not local or sorted(d - WORLD for _, d in node["res"] if d >= WORLD) != list(local):
+            continue
+        moves = [ex.plan.tasks[i] for i in node["tasks"]]
+        t, box = moves[0].tensor, moves[0].box
+        if ex.g.tensors[t].dtype != "bf16" or any((m.tensor, m.box) != (t, box) for m in moves):
+            continue
+        size = nbytes(ex.g, t, box)
+        if size % (2 * len(local)):
+            continue
+        groups[k] = local, size // len(local)
+        uses.update(local)
+    # All sums are ordered on one stream. A later exchange with the same peer
+    # acknowledges its previous add before either rank can reuse that receive slot.
+    # This must also hold across the last and first exchanges of graph replays.
+    return groups if all(n >= 2 for n in uses.values()) else {}
+
+
+def _bind_reductions(exs):
+    from proto.ir_study.h100_anchor.execute import _process_group
+
+    rank, world = exs[0].rank, exs[0].world
+    slots, size, calls = {}, 0, []
+    for plan, ex in enumerate(exs):
+        for k, (local, n) in _reduction_groups(ex).items():
+            stride = (n + 8 + 255) // 256 * 256
+            for d in local:
+                slots[plan, k, d] = d, d + WORLD, size, n, stride
+            size += 3 * stride
+            for start in (0, WORLD):
+                ranks = tuple(d + start for d in local)
+                pg = _process_group(ranks, world) if len(ranks) > 1 else None
+                if rank in ranks:
+                    calls.append((ex, k, (plan, k, rank - start), pg))
+    if not slots:
+        return None
+    rma = Exchanges(rank, world, 2, slots, size, {})
+    for ex, k, key, pg in calls:
+        ex.host_reductions[k] = rma, key, pg
+    return rma
