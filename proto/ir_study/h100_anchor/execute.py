@@ -71,7 +71,7 @@ import torch.distributed as dist
 from proto.ir_study.common.cases import WORLD
 from proto.ir_study.common.builders import _causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box, \
     merge_ivs, needed, project, union_box, union_cov
-from proto.ir_study.common.cases import leaves
+from proto.ir_study.common.cases import _frozen_matrices, leaves
 from proto.ir_study.common.plan import Compute, Merge, Move
 from proto.ir_study.common.signature import CONTRACTING
 
@@ -263,6 +263,7 @@ class Layout:
             for dev, box in places:
                 acc[(dev, t)].append((make_box(g, dict(box.ranges)), False))
         self.tiles = defaultdict(list)
+        dense = case.params if g.mesh.world > WORLD and _frozen_matrices(case) else ()
         for (dev, t), lst in acc.items():
             # tiles from the timed accesses grouped by overlap; an untimed box (input placement, output check) joins the
             # grouping only when the timed tiles do not cover it, else it is split across them
@@ -277,6 +278,10 @@ class Layout:
                 bounds = [envelope(group) for group in groups]
                 merged = self._groups(bounds)
                 if len(merged) == len(groups):
+                    # Give a persistent shard one base pointer only when
+                    # combining its disjoint tiles introduces no new cells.
+                    if t in dense and covers(g, bounds, envelope(bounds)):
+                        groups = [timed + extra]
                     break
                 owners = {id(box): group for box, group in zip(bounds, groups)}
                 groups = [[b for box in component for b in owners[id(box)]] for component in merged]
