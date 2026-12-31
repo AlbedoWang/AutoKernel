@@ -301,7 +301,7 @@ def _direct_gathers(ex, retained):
 
 
 def _gather_batches(ex, order):
-    """Group complete, equal-shard weight gathers in steady-state lookahead order."""
+    """Group equal-shard broadcasts, including all-to-alls with identical sends per source."""
     batches = defaultdict(list)
     tasks = ex.plan.tasks
     for engine, k in order:
@@ -309,7 +309,8 @@ def _gather_batches(ex, order):
             continue
         node = ex.s1["nodes"][k]
         members = tuple(sorted(d for _, d in node["res"]))
-        if len(members) <= 2 or node["deps"] or not node["name"].startswith("nccl:all-gather "):
+        op = node["name"].split()[0]
+        if len(members) <= 2 or node["deps"] or op not in ("nccl:all-gather", "nccl:all-to-all"):
             continue
         js = node["tasks"]
         t = tasks[js[0]].tensor
@@ -322,9 +323,8 @@ def _gather_batches(ex, order):
                 or len({nbytes(ex.g, t, box) for _, box in pieces}) != 1
                 or any(len(ex.static.meeting(d, t, box)) != 1 for d, box in pieces)):
             continue
-        batches[members, ex.dtypes[t]].append(k)
-    return {k: group if i == 0 else () for group in batches.values() if len(group) > 1
-            for i, k in enumerate(group)}
+        batches[members, ex.dtypes[t], op].append(k)
+    return {k: group for group in batches.values() if len(group) > 1 for k in group}
 
 
 def _boundary_transfers(out, middle):
@@ -1028,6 +1028,13 @@ class Stack(Executor):
             dst = self.tensor(self.L.tile(self.rank, t, Box()), self.rank)
             dist.all_gather_into_tensor(dst.view(-1), src.view(-1), group=self.pgs[tuple(range(self.world))])
             return
+        if k in self.gather_batches:
+            group = self.gather_batches[k]
+            key = self.active_layer, group[0]
+            if key not in self.batch_issued:
+                self._gather_weights(group)
+                self.batch_issued.add(key)
+            return
         if k in self.exchange_batches:
             # Cold-start fetch order may differ from steady-state lookahead.
             k, js = self.exchange_batches[k]
@@ -1108,11 +1115,7 @@ class Stack(Executor):
             return
         if k in self.fetches:
             self._activate(self.idx + 1)
-            if self.idx and k in self.gather_batches:
-                if group := self.gather_batches[k]:
-                    self._gather_weights(group)
-            else:
-                self._execute(k)
+            self._execute(k)
             self._activate(self.idx)
             return
         if self.idx == 0:
