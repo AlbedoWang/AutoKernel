@@ -327,8 +327,8 @@ def _gather_batches(ex, order):
     return {k: group for group in batches.values() if len(group) > 1 for k in group}
 
 
-def _deliver_shards(block, targets):
-    """Copy consecutive rank rows into affine runs of one receiver tile."""
+def _shard_runs(targets):
+    """Consecutive rank rows forming one affine view of a receiver tile."""
     targets.sort(key=lambda p: p[0])
     i = 0
     while i < len(targets):
@@ -345,7 +345,7 @@ def _deliver_shards(block, targets):
             stop += 1
         count = stop - i
         run = dst if count == 1 else dst.as_strided((count, *dst.shape), (step, *dst.stride()))
-        run.copy_(block.narrow(0, first, count).view_as(run))
+        yield first, count, run
         i = stop
 
 
@@ -939,21 +939,29 @@ class Stack(Executor):
         dist.all_gather_into_tensor(received, send, group=self.pgs[members])
         blocks = received.view(len(members), -1).split(lengths, dim=1)
         for k, block in zip(group, blocks, strict=True):
-            targets = defaultdict(list)
-            for j in nodes[k]["tasks"]:
-                mv = tasks[j]
-                if mv.dst != rank or (part := self._received(j)) is None:
-                    continue
-                t, box = mv.tensor, self.rp.reads[j][0][1]
-                row = members.index(mv.src)
-                tile = self.L.tile(rank, t, part)
-                if part == box and (dst := self.view(tile, rank, part)) is not None:
-                    targets[id(tile)].append((row, dst))
+            for row, count, dst in self._gather_destinations(k, members):
+                if isinstance(dst, torch.Tensor):
+                    dst.copy_(block.narrow(0, row, count).view_as(dst))
                 else:
+                    tile, t, box, part = dst
                     value = block[row].view(self.dense_shape(t, box))
                     self.write(tile, part, self.restrict(t, value, box, part))
-            for rows in targets.values():
-                _deliver_shards(block, rows)
+
+    def _gather_destinations(self, k, members):
+        targets = defaultdict(list)
+        for j in self.s1["nodes"][k]["tasks"]:
+            mv = self.plan.tasks[j]
+            if mv.dst != self.rank or (part := self.parts[0].get(j)) is None:
+                continue
+            t, box = mv.tensor, self.rp.reads[j][0][1]
+            row = members.index(mv.src)
+            tile = self.L.tile(self.rank, t, part)
+            if part == box and (dst := self.view(tile, self.rank, part)) is not None:
+                targets[id(tile)].append((row, dst))
+            else:
+                yield row, 1, (tile, t, box, part)
+        for rows in targets.values():
+            yield from _shard_runs(rows)
 
     def _products(self, js):
         packed = {}
@@ -1369,13 +1377,20 @@ class Stack(Executor):
             if x is not None and _matrix_view(x, axes, rows, cols) is None:
                 yield (t, box, tuple(rows), tuple(cols)), x.numel() * x.element_size()
 
-    def _traffic(self, phases, loads):
+    def _traffic(self, phases, loads, layers):
         """Recreate receiver slices and contraction strides without launching kernels or opening process groups."""
         self.phase = {k: side for side, active in enumerate(phases) for k in active}
         self.fetch_phase = loads
         self.active = None
-        layout = self.L
+        layout = self.static = self.L
         orders = self._matrix_orders()
+        self.retained, self.fixed = _reuse(self, layers)
+        self.direct_gathers = _direct_gathers(self, self.retained)
+        nodes = self.s1["nodes"]
+        order = (("efa", k) for k in sorted(loads[0]) if nodes[k]["kind"] == "nccl"
+                 and remote([d for _, d in nodes[k]["res"]]))
+        self.gather_batches = _gather_batches(self, order) if self.retained else {}
+        deliveries = defaultdict(list)
         sizes, packs = {}, defaultdict(dict)
         for rank in range(self.world):
             self.rank, self.L = rank, layout
@@ -1385,6 +1400,13 @@ class Stack(Executor):
             for side, parts in enumerate(self.parts):
                 for j, part in parts.items():
                     sizes[side, j] = nbytes(self.g, self.plan.tasks[j].tensor, part)
+            self.L = self.layouts[0]
+            for k, group in self.gather_batches.items():
+                members = tuple(sorted(d for _, d in nodes[k]["res"]))
+                if rank in members:
+                    for _, _, dst in self._gather_destinations(k, members):
+                        size = dst.nbytes if isinstance(dst, torch.Tensor) else nbytes(self.g, dst[1], dst[3])
+                        deliveries[group[0], rank].append(size)
             for j, task in enumerate(self.plan.tasks):
                 if not isinstance(task, Compute) or task.dev != rank:
                     continue
@@ -1395,7 +1417,7 @@ class Stack(Executor):
                 for key, size in self._packing(j):
                     packs[k][key] = size
         self.L = layout
-        return sizes, {k: list(inputs.values()) for k, inputs in packs.items() if inputs}
+        return sizes, {k: list(inputs.values()) for k, inputs in packs.items() if inputs}, deliveries
 
     def compute(self, i):
         matrices = self._matrix(i)

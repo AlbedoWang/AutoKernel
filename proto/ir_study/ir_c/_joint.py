@@ -14,7 +14,7 @@ from proto.ir_study.common.topology import collective_time, p2p_time, pair_price
 from proto.ir_study.common.plan import Compute, Move
 from proto.ir_study.h100_anchor.execute import axis_map, ivs, project
 from proto.ir_study.h100_anchor.plans import report_json
-from proto.ir_study.h100_anchor.stack import Stack, _direct_exchanges, _direct_gathers, _fill_gaps, _gradient_nodes, _reuse
+from proto.ir_study.h100_anchor.stack import Stack, _direct_exchanges, _fill_gaps, _gradient_nodes
 from proto.ir_study.ir_c._queues import _decode, _endpoints, _phase
 
 
@@ -46,7 +46,7 @@ def _physical(run, phases, loads, layers):
     g, blocks = run.g, run.blocks
     world = prod(dict(run.plan.mesh).values())
     executor = Stack(run.case, run.plan, report_json(run.report()), blocks, 0, world)
-    sizes, packs = executor._traffic(phases, loads)
+    sizes, packs, deliveries = executor._traffic(phases, loads, layers)
     rp, layout = executor.rp, executor.L
     nodes = [replace(n, dur=t) for n, t in zip(run.nodes, run.solo, strict=True)]
 
@@ -60,8 +60,7 @@ def _physical(run, phases, loads, layers):
             return 0.
         return sum(stream(2 * g.tensors[t].esize * prod(n for _, _, n in combo)) for combo in product(*maps))
 
-    retained, fixed = _reuse(executor, layers)
-    direct_gathers = _direct_gathers(executor, retained)
+    retained, fixed = executor.retained, executor.fixed
     for k, node in enumerate(nodes):
         if node.kind != "nccl":
             continue
@@ -78,7 +77,7 @@ def _physical(run, phases, loads, layers):
             held = run._wire(node) * n / (n - 1)
             members = tuple(d for _, d in node.res)
             node.dur = collective_time(blocks.m, "all_gather", round(held), members)
-            if k not in direct_gathers:
+            if k not in executor.direct_gathers:
                 scatter = Counter()
                 for j in node.tasks:
                     mv = run.tasks[j]
@@ -148,6 +147,25 @@ def _physical(run, phases, loads, layers):
                     paired[k] = price[1], price[2], size
                 elif price and k in repeated and op == "nccl:rotation":
                     node.dur = _collective_time(blocks.m, node, size) + 2 * stream(2 * size)
+    # Charge a complete replicated send batch once, including all source
+    # copies and the actual receiver views. The first reader needs the batch.
+    leaders = {}
+    for k, group in executor.gather_batches.items():
+        leaders[k] = group[0]
+        if k != group[0]:
+            nodes[k].dur = 0.
+            paired[k] = (0., 0., 0)
+            continue
+        members = tuple(d for _, d in nodes[k].res)
+        shards = [run.tasks[nodes[i].tasks[0]] for i in group]
+        sizes_in = [cost.nbytes(g, mv.tensor, mv.box) for mv in shards]
+        library = collective_time(blocks.m, "all_gather", sum(sizes_in) * len(members), members)
+        delivery = max(sum(stream(2 * size) for size in deliveries[k, d]) for d in members)
+        nodes[k].dur = library + sum(stream(2 * size) for size in sizes_in) + delivery
+        paired[k] = (library, 0., sum(sizes_in) * (len(members) - 1))
+    if leaders:
+        for k in phases[0]:
+            nodes[k].deps = {leaders.get(p, p) for p in nodes[k].deps}
     for k in _gradient_nodes(executor, private):
         nodes[k].res = tuple(("gradient", d) for _, d in nodes[k].res)
     return nodes, (sizes, paired)
