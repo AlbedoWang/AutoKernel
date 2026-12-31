@@ -908,6 +908,11 @@ class Stack(Executor):
                 continue
             if self.deps[k] or self.consumers.get(k):
                 raise ValueError("a lookahead copy has a local dependence")
+            if engine == "efa" and k in self.gather_batches:
+                # Next-window gathers have private receivers. The next window
+                # joins fetch before any of its consumers can read these tiles.
+                super()._submit([(engine, k)], {engine: self.fetch_stream}, nvtx)
+                continue
             if engine == "copy" and self.frontier is not None:
                 self.signal_stream.wait_event(self.frontier)
                 self.frontier = None
