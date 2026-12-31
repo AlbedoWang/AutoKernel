@@ -4,6 +4,7 @@ from copy import copy
 from dataclasses import replace
 from graphlib import CycleError, TopologicalSorter
 from itertools import product
+from math import log
 
 import torch
 
@@ -17,7 +18,7 @@ from proto.ir_study.ir_c._neighborhood import _lift
 
 
 def _siblings(case):
-    """Forward projections sharing x and their two adjoints. Infer all three from the parameter pairing."""
+    """Pair trainable projections and complete their input-gradient sum with frozen branches."""
     g = case.g
     mm = {op.inputs: op for name in case.ops if (op := g.op_by_name(name)).kind == "einsum"
           and not op.spec.get("fn") and len(op.inputs) == 2 and len(op.outputs) == 1}
@@ -30,9 +31,23 @@ def _siblings(case):
         fwd, dx = mm[x, w], mm[dy, w]
         if fwd.phase == "fwd" and dx.phase == dw.phase == "bwd":
             siblings[x].append((fwd.name, dw.name, dx.name, w, grad))
-    for group in siblings.values():
-        if len(group) > 1:
-            yield tuple(zip(*group, strict=True))
+    frozen = _frozen_matrices(case)
+    extra = defaultdict(list)
+    for (x, w), fwd in mm.items():
+        if x not in siblings or w not in frozen or fwd.phase != "fwd":
+            continue
+        adjoints = [op.name for (_, weight), op in mm.items() if weight == w and op.phase == "bwd"]
+        if len(adjoints) == 1:
+            extra[x].append(adjoints[0])
+    for x, group in siblings.items():
+        fwd, dw, dx, weights, grads = zip(*group, strict=True)
+        if x in extra:
+            joint = dx + tuple(extra[x])
+            outputs = [case.class_of[g.op_by_name(name).outputs[0]] for name in joint]
+            if len(set(outputs)) == len(outputs) and _sum(case, outputs):
+                dx = joint
+        if len(dx) > 1:
+            yield fwd, dw, dx, weights, grads
 
 
 def _sum(case, inputs):
@@ -119,15 +134,32 @@ def _messages(run, tensors):
     return batches
 
 
+def _joined_time(bl, m, n, k):
+    """Price an unmeasured concatenation from a nearby shape of the same aspect."""
+    if min(m, n) < 16:
+        return cost.stream_time(bl.m, 2 * (m*k + n*k + m*n)) + bl.launch
+    index = bl.tab._legacy_index
+    if not index or (n, k) in index:
+        return bl.tab.gemm(m, n, k)
+    # Equal N*K alone can match a wide projection to a thin reduction.
+    a, b = min(index, key=lambda p: log(p[0]/n)**2 + log(p[1]/k)**2)
+    def traffic(x, y):
+        return 2 * (m*x + x*y + m*y) / bl.m.memories["hbm"].peak
+    def body(x, y):
+        return max(traffic(x, y), 2 * m*x*y / bl.m.gpu.compute["tc"])
+    return max(traffic(n, k) + bl.launch, bl.tab.gemm(m, a, b) + body(n, k) - body(a, b))
+
+
 def _edits(run, rp, shapes, ids, group):
     g, bl, tasks = run.g, run.blocks, run.tasks
     machine = bl.m
     fwd, dw, dx, weights, grads = group
+    mixed = _frozen_matrices(run.case)
     def transfer(size):
         return cost.stream_time(machine, 2 * size) + bl.launch
 
     def products(ops, axis):
-        if any(ids.get((name, d)) is None for name in ops for d in range(run.mesh.world)):
+        if len(ops) < 2 or any(ids.get((name, d)) is None for name in ops for d in range(run.mesh.world)):
             return
         batches = []
         for d in range(run.mesh.world):
@@ -145,11 +177,8 @@ def _edits(run, rp, shapes, ids, group):
                     return
             m, n, k = (sum(v) if i == axis else v[0] for i, v in enumerate(dims))
             secs = bl.tab.gemm(m, n, k, b_layout="NK_transpose") if axis == 1 else None
-            # Match the standalone leaf for thin contractions outside the layout grid.
-            if secs is None and min(m, n) < 16 and _frozen_matrices(run.case):
-                secs = cost.stream_time(machine, 2 * (m*k + n*k + m*n)) + bl.launch
             if secs is None:
-                secs = bl.tab.gemm(m, n, k)
+                secs = _joined_time(bl, m, n, k) if mixed else bl.tab.gemm(m, n, k)
             # Concatenated operands and split outputs for a shared input. A dot over
             # concatenated contraction axes produces the sum directly in the leading partial.
             if axis == 2:

@@ -235,6 +235,32 @@ def _locality_starts(space):
         print("boundary-aligned parameters", sorted(aligned), flush=True)
         yield from projected(aligned)
 
+        # The branches of a closed sum can have different reduction axes.
+        # Match the local contributor groups and the final scatter slots.
+        from proto.ir_study.ir_c._packing import _siblings, _sum
+        shared = {}
+        for _, dw, dx, _, _ in _siblings(space.case):
+            if len(dx) == len(dw):
+                continue
+            terms = [space.case.class_of[space.g.op_by_name(n).outputs[0]] for n in dx]
+            adds = _sum(space.case, terms)
+            patch = {}
+            for name in (*dx, *adds):
+                macro = space.cg.op_to_macro[name]
+                axes = space.g.op_by_name(name).contract_axes if name in dx else (split,)
+                opts = [o for o in space.options[macro] if o.merge != "replicated"
+                        and len(o.digits) == 2 and not any(d.zigzag for d in o.digits)
+                        and o.digits[0].axis == split and o.digits[0].role == outer
+                        and o.digits[1].axis in axes and o.digits[1].role == inner]
+                if not opts:
+                    break
+                patch[macro] = opts
+            else:
+                shared.update(patch)
+        if shared:
+            print("aligned adjoint sums", sorted(shared), flush=True)
+            yield from projected(shared)
+
     # Try each shared axis and a single joint start for disjoint contractions.
     together = {}
     for axis in sorted(clusters, key=lambda a: (-space.g.axes[a].size, a)):
