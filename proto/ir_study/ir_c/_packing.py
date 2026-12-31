@@ -4,54 +4,47 @@ from copy import copy
 from dataclasses import replace
 from graphlib import CycleError, TopologicalSorter
 from itertools import product
-from math import log
 
 import torch
 
 from autokernel.kernel.expr import Binary, Tensor
 from proto.ir_study.common import cost
 from proto.ir_study.common.builders import project
-from proto.ir_study.common.cases import _frozen_matrices
 from proto.ir_study.common.plan import Compute, Merge
 from proto.ir_study.common.topology import collective_time, remote
 from proto.ir_study.ir_c._neighborhood import _lift
 
 
 def _siblings(case):
-    """Pair trainable projections and complete their input-gradient sum with frozen branches."""
+    """Group projections by input. An input adjoint need not have a weight adjoint."""
     g = case.g
     mm = {op.inputs: op for name in case.ops if (op := g.op_by_name(name)).kind == "einsum"
           and not op.spec.get("fn") and len(op.inputs) == 2 and len(op.outputs) == 1}
+    projections = defaultdict(list)
+    for (_, w), op in mm.items():
+        if w in case.params:
+            projections[w].append(op)
     siblings = defaultdict(list)
-    for (dy, x), dw in mm.items():
-        grad = case.class_of[dw.outputs[0]]
-        w = case.paired.get(grad)
-        if w is None or (x, w) not in mm or (dy, w) not in mm:
+    for w, uses in projections.items():
+        if len(uses) != 2 or {op.phase for op in uses} != {"fwd", "bwd"}:
             continue
-        fwd, dx = mm[x, w], mm[dy, w]
-        if fwd.phase == "fwd" and dx.phase == dw.phase == "bwd":
-            siblings[x].append((fwd.name, dw.name, dx.name, w, grad))
-    frozen = _frozen_matrices(case)
-    extra = defaultdict(list)
-    for (x, w), fwd in mm.items():
-        if x not in siblings or w not in frozen or fwd.phase != "fwd":
-            continue
-        adjoints = [op.name for (_, weight), op in mm.items() if weight == w and op.phase == "bwd"]
-        if len(adjoints) == 1:
-            extra[x].append(adjoints[0])
-    for x, group in siblings.items():
-        fwd, dw, dx, weights, grads = zip(*group, strict=True)
-        if x in extra:
-            joint = dx + tuple(extra[x])
-            outputs = [case.class_of[g.op_by_name(name).outputs[0]] for name in joint]
-            if len(set(outputs)) == len(outputs) and _sum(case, outputs):
-                dx = joint
-        if len(dx) > 1:
-            yield fwd, dw, dx, weights, grads
+        fwd, dx = uses if uses[0].phase == "fwd" else reversed(uses)
+        x = fwd.inputs[0]
+        dw = mm.get((dx.inputs[0], x))
+        grad = case.class_of[dw.outputs[0]] if dw and dw.phase == "bwd" else None
+        if case.paired.get(grad) != w:
+            dw = grad = None
+        siblings[x].append((fwd.name, dw.name if dw else None, dx.name, w, grad))
+    for group in siblings.values():
+        if len(group) > 1:
+            fwd, dw, dx, weights, grads = zip(*group, strict=True)
+            yield fwd, tuple(n for n in dw if n), dx, weights, tuple(t for t in grads if t)
 
 
 def _sum(case, inputs):
     """Find a closed tree of elementwise additions with no observable intermediate."""
+    if len(set(inputs)) != len(inputs):
+        return []
     g = case.g
     readers = Counter(t for name in case.ops for t in g.op_by_name(name).inputs)
     live, chain = set(inputs), []
@@ -134,27 +127,10 @@ def _messages(run, tensors):
     return batches
 
 
-def _joined_time(bl, m, n, k):
-    """Price an unmeasured concatenation from a nearby shape of the same aspect."""
-    if min(m, n) < 16:
-        return cost.stream_time(bl.m, 2 * (m*k + n*k + m*n)) + bl.launch
-    index = bl.tab._legacy_index
-    if not index or (n, k) in index:
-        return bl.tab.gemm(m, n, k)
-    # Equal N*K alone can match a wide projection to a thin reduction.
-    a, b = min(index, key=lambda p: log(p[0]/n)**2 + log(p[1]/k)**2)
-    def traffic(x, y):
-        return 2 * (m*x + x*y + m*y) / bl.m.memories["hbm"].peak
-    def body(x, y):
-        return max(traffic(x, y), 2 * m*x*y / bl.m.gpu.compute["tc"])
-    return max(traffic(n, k) + bl.launch, bl.tab.gemm(m, a, b) + body(n, k) - body(a, b))
-
-
 def _edits(run, rp, shapes, ids, group):
     g, bl, tasks = run.g, run.blocks, run.tasks
     machine = bl.m
     fwd, dw, dx, weights, grads = group
-    mixed = _frozen_matrices(run.case)
     def transfer(size):
         return cost.stream_time(machine, 2 * size) + bl.launch
 
@@ -178,7 +154,7 @@ def _edits(run, rp, shapes, ids, group):
             m, n, k = (sum(v) if i == axis else v[0] for i, v in enumerate(dims))
             secs = bl.tab.gemm(m, n, k, b_layout="NK_transpose") if axis == 1 else None
             if secs is None:
-                secs = _joined_time(bl, m, n, k) if mixed else bl.tab.gemm(m, n, k)
+                secs = bl.tab.gemm(m, n, k)
             # Concatenated operands and split outputs for a shared input. A dot over
             # concatenated contraction axes produces the sum directly in the leading partial.
             if axis == 2:
@@ -440,21 +416,11 @@ def packed_candidates(owners, layers, boundary, width):
     from proto.ir_study.ir_c._refine import _partitioned
 
     programs = list(owners.values())
-    # With separate frozen and trainable paths many packing edits can
-    # represent the same program. Reserve room for different partitions.
-    ranked.sort()
-    if _frozen_matrices(ranked[0][-1].case):
-        first, rest, seen = [], [], set()
-        for row in ranked:
-            owner = programs[row[1]], _shared_scatters(row[-1], packed=True)
-            (rest if owner in seen else first).append(row)
-            seen.add(owner)
-        ranked = first + rest
     selected, counts = {}, Counter()
-    for score, i, key, trial in ranked:
+    for score, i, key, trial in sorted(ranked):
         group = _partitioned(trial.g, programs[i]), _shared_scatters(trial, packed=True)
         if counts[group] < width:
-            counts[group] += 1
             selected[trial] = programs[i]
+            counts[group] += 1
             print("packed", score, "partitioned", group, "owner", i, "edits", key, flush=True)
     return selected

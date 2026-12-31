@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from autokernel.mesh.ir import Illegal
 from proto.ir_study.common import cost
-from proto.ir_study.common.cases import WORLD, _frozen_matrices, leaves
+from proto.ir_study.common.cases import WORLD, leaves
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
@@ -231,35 +231,35 @@ def _locality_starts(space):
                 and all(d.axis == split and not d.zigzag for d in o.digits)]
         if opts:
             aligned[macro.name] = opts
-    if aligned and _frozen_matrices(space.case):
+    if aligned:
         print("boundary-aligned parameters", sorted(aligned), flush=True)
         yield from projected(aligned)
 
-        # The branches of a closed sum can have different reduction axes.
-        # Match the local contributor groups and the final scatter slots.
-        from proto.ir_study.ir_c._packing import _siblings, _sum
-        shared = {}
-        for _, dw, dx, _, _ in _siblings(space.case):
-            if len(dx) == len(dw):
-                continue
-            terms = [space.case.class_of[space.g.op_by_name(n).outputs[0]] for n in dx]
-            adds = _sum(space.case, terms)
-            patch = {}
-            for name in (*dx, *adds):
-                macro = space.cg.op_to_macro[name]
-                axes = space.g.op_by_name(name).contract_axes if name in dx else (split,)
-                opts = [o for o in space.options[macro] if o.merge != "replicated"
-                        and len(o.digits) == 2 and not any(d.zigzag for d in o.digits)
-                        and o.digits[0].axis == split and o.digits[0].role == outer
-                        and o.digits[1].axis in axes and o.digits[1].role == inner]
-                if not opts:
-                    break
-                patch[macro] = opts
-            else:
-                shared.update(patch)
-        if shared:
-            print("aligned adjoint sums", sorted(shared), flush=True)
-            yield from projected(shared)
+    # The branches of a closed sum can have different reduction axes.
+    # Match the local contributor groups and the final scatter slots.
+    from proto.ir_study.ir_c._packing import _siblings, _sum
+    shared = {}
+    for _, _, dx, _, _ in _siblings(space.case):
+        terms = [space.case.class_of[space.g.op_by_name(n).outputs[0]] for n in dx]
+        adds = _sum(space.case, terms)
+        if not adds:
+            continue
+        patch = {}
+        for name in (*dx, *adds):
+            macro = space.cg.op_to_macro[name]
+            axes = space.g.op_by_name(name).contract_axes if name in dx else (split,)
+            opts = [o for o in space.options[macro] if o.merge != "replicated"
+                    and len(o.digits) == 2 and not any(d.zigzag for d in o.digits)
+                    and o.digits[0].axis == split and o.digits[0].role == outer
+                    and o.digits[1].axis in axes and o.digits[1].role == inner]
+            if not opts:
+                break
+            patch[macro] = opts
+        else:
+            shared.update(patch)
+    if shared:
+        print("aligned adjoint sums", sorted(shared), flush=True)
+        yield from projected(shared)
 
     # Try each shared axis and a single joint start for disjoint contractions.
     together = {}
@@ -340,11 +340,9 @@ def _shortlist(space, layers, boundary, width):
             result.extend([p for p in ranked if frontier[p][2] == group][:limit])
         return result
 
-    frozen = distributed and _frozen_matrices(space.case)
-
     def consider(proposals, parent=None):
-        if frozen:
-            proposals = (_gradient_owners(space.case, p) for p in proposals)
+        if distributed:
+            proposals = (variant for p in proposals for variant in (p, _gradient_owners(space.case, p)))
         batch = list(dict.fromkeys(p for p in proposals if p not in seen))
         seen.update(batch)
         program, prior = parent if parent is not None else (None, None)
@@ -384,10 +382,10 @@ def _shortlist(space, layers, boundary, width):
             print("seed", index, "duplicate", seed in seen or seed in pending, flush=True)
             if seed not in seen and seed not in pending:
                 pending[seed] = None
-                if frozen:
-                    pending[_gather_layout(space, seed, frozen)] = None
+                if distributed:
+                    pending[_gather_layout(space, seed)] = None
                 pending.update(dict.fromkeys(_tiles(moves, seed)))
-                if remote(range(math.prod(moves.dims.values()))):
+                if distributed:
                     pending.update(dict.fromkeys(_sums(space, seed)))
             if index == 0:
                 pending.update(dict.fromkeys(_rotations(moves, seed)))

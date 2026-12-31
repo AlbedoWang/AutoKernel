@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 import torch
 import torch.distributed as dist
 
-from proto.ir_study.common.cases import _frozen_matrices, leaves
+from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.cost import Node, _rank_blocks, nbytes, schedule
 from proto.ir_study.common.plan import Box, Compute, Move
 from proto.ir_study.common.topology import remote
@@ -229,9 +229,6 @@ def _direct_gathers(ex, retained):
     """
     if not retained:
         return {}
-    frozen = _frozen_matrices(ex.case) & retained
-    if not frozen:
-        return {}
     ranks, tasks, nodes = tuple(range(ex.world)), ex.plan.tasks, ex.s1["nodes"]
     direct = {}
     for k in ex.fetch_phase[0] & ex.fetch_phase[1]:
@@ -240,7 +237,7 @@ def _direct_gathers(ex, retained):
             continue
         moves = [tasks[j] for j in node["tasks"]]
         t = moves[0].tensor
-        if t not in frozen or len(moves) != ex.world * (ex.world - 1):
+        if t not in retained or len(moves) != ex.world * (ex.world - 1):
             continue
         parts = dict(ex.plan.inputs[t])
         if (set(parts) != set(ranks) or len(parts) != len(ex.plan.inputs[t])

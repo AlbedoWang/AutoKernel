@@ -55,19 +55,21 @@ def _gradient_owners(case, program):
     return replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
 
 
-def _gather_layout(space, program, frozen):
+def _gather_layout(space, program):
     """Offer a rank-ordered layout for matrices every reader gathers in full."""
-    candidates = set(frozen)
+    weights = {w for w, _ in program.params if len(space.g.tensors[w].axes) > 1}
+    read, sliced = set(), set()
     for f in program.families:
         op = space.g.op_by_name(f.op)
-        for t in candidates.intersection(op.inputs):
+        for t in weights.intersection(op.inputs):
+            read.add(t)
             rename = op.spec.get("rename", {}).get(t, {})
             axes = {rename.get(a, a) for a in leaves(space.g, t)}
             if any(d.axis in axes for d in f.digits):
-                candidates.remove(t)
+                sliced.add(t)
     params = []
     for t, layout in program.params:
-        if t in candidates:
+        if t in read and t not in sliced:
             lead = leaves(space.g, t)[0]
             layout = next((ds for ds in space.placements[t]
                            if tuple((d.role, d.n) for d in ds) == space.mesh

@@ -100,15 +100,6 @@ class Case:
         return {t: place(t) for t in self.inputs}, outputs
 
 
-def _frozen_matrices(case):
-    """Original matrix parameters read by training but not differentiated."""
-    if not case.paired:
-        return set()
-    trained = set(case.paired.values())
-    return {t for t in case.params if t in case.traced.params and t not in trained
-            and len(case.g.tensors[t].axes) > 1}
-
-
 def leaves(g, t):
     """the leaf axes of tensor t in storage order (composite axes split into their parts): the axes of its Boxes"""
     return tuple(p for a in g.tensors[t].axes for p in g.leaf_axes(a))
