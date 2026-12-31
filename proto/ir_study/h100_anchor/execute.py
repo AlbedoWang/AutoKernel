@@ -961,6 +961,10 @@ class Executor:
                 lop = replace(lop, spec=dict(lop.spec, causal=_causal_square(g, op, c.region)))
             res = lib._run_bound_op(gm, lop, ins, outs, meta=meta)
         elif self._whole_attention(op, c.region, impl):
+            # A non-affine destination still has local head extents. Without a
+            # destination the attention library assumes global reference shapes.
+            for o, tl, box, _ in after:
+                outs[o] = torch.empty(self.dense_shape(tl.tensor, box), dtype=tl.dtype, device=ins[op.inputs[0]].device)
             meta = dict(impl=impl, omit_lse=not any(o in self.blocks.live for o in op.stats))
             res = lib._run_bound_op(g, lop, ins, outs, meta=meta)
         else:
