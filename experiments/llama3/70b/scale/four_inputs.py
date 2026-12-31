@@ -25,7 +25,9 @@ def _inputs(case, path, count, directory):
                     torch.nn.init.zeros_(vals[w])
             # Apply TT's Llama 3 initializers to the seven logical HF projections.
             # One author rank per layer, so rank is also the zero-based layer index.
-            from torchtitan.models.llama3 import flavors
+            from torchtitan.models import llama3
+            # The GraphTrainer revision keeps the same initializers in llama3.__init__.
+            flavors = getattr(llama3, "flavors", llama3)
             gen = torch.Generator().manual_seed(2*count + rank)
             base = {name: vals[w] for w, name in names.items() if not name.endswith((".lora_a.weight", ".lora_b.weight"))}
             for name in ("input_layernorm.weight", "post_attention_layernorm.weight"):

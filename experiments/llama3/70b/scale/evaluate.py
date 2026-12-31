@@ -27,9 +27,10 @@ def evaluate(task, engine):
     if len(cs.paired) != (14 if task == "lora" else 9):
         raise ValueError("wrong training graph for this workload")
     values, names, export = _inputs(cs, "../c8-rotary.pt", 4, Path.cwd())
-    if engine == "ap":
-        from ap_measure import run
-        run(export, Path.cwd(), _Check(cs, values), names)
+    if engine in ("ap", "tp"):
+        from ap_measure import run, run_tp
+        measure = run_tp if engine == "tp" else run
+        measure(export, Path.cwd(), _Check(cs, values), names)
         return
 
     world = dist.get_world_size()
@@ -74,6 +75,9 @@ def evaluate(task, engine):
     if symm.check_err():
         raise ValueError("synchronization")
     record(step, symm, len(values), required)
+    if engine == "ak" and getattr(ex, "rma", None) is not None:
+        dist.barrier()
+        ex.rma.close()
 
 
 if __name__ == "__main__":

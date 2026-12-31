@@ -1,0 +1,1 @@
+../../70b/lora/execute.sh

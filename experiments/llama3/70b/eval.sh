@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "$0")/../../../frozen.sh"
 task=${workload##*/}
-here=${workload%/*}
+here=$(dirname "$(realpath "$0")")
 engine=${1:?expected ak, ap or tt}
 [[ $# == 1 && $task =~ ^(training|lora)$ && $engine =~ ^(ak|ap|tt)$ ]]
 winner=search/winner.json
@@ -12,8 +12,8 @@ cp "$run/$winner" "$run/search/case.pkl.gz" "$here"/scale/*.py .
 if [[ $engine == tt ]]; then
     cp -R "$run/src" src
     if [[ $task == lora ]]; then
-        cp "$workload/seven.py" .
-        patch -s --batch --forward --fuzz=0 -d src -p1 < "$workload/seven.patch"
+        cp "$here/lora/seven.py" .
+        patch -s --batch --forward --fuzz=0 -d src -p1 < "$here/lora/seven.patch"
     fi
     if [[ $mesh == 2x8 ]]; then
         patch -s --batch --forward --fuzz=0 -d src -p1 < "$here/never.patch"

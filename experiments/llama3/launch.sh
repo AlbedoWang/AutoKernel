@@ -18,6 +18,7 @@ date -u
 cp "$experiments/env.sh" "eval/$engine/"
 cd "eval/$engine"
 source ./env.sh
+if [[ $engine == ap ]]; then cp "$experiments/graph_trainer.py" .; fi
 CUDA_VISIBLE_DEVICES=$(seq -s, 0 "$((workers-1))")
 export PYTHONPATH="$PWD/src:$run/src:$PWD:$run/inputs/deps:$run/inputs/titan:$run/inputs/ap:$PYTHONPATH"
 if [[ $mesh == 2x8 ]]; then
