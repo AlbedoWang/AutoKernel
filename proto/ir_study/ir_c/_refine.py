@@ -14,8 +14,8 @@ from proto.ir_study.common.cases import WORLD, leaves
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
-from proto.ir_study.ir_c._neighborhood import (_coarser, _joins, _layouts, _lift, _rotations, _storage, _subsets,
-                                               _sums, _tiles)
+from proto.ir_study.ir_c._neighborhood import (_coarser, _gradient_owners, _joins, _layouts, _lift, _rotations,
+                                               _storage, _subsets, _sums, _tiles)
 from proto.ir_study.ir_c._queues import _endpoints, _ready_order
 from proto.ir_study.ir_c.coarsen import _reduction_partitions, macro_program
 from proto.ir_study.ir_c.ir import is_spatial, timed
@@ -219,6 +219,22 @@ def _locality_starts(space):
                             if i in restricted.prod[t] and j in restricted.need[t]}
         yield from _distributed_starts(restricted)
 
+    # The boundary layout avoids moving activations between projections.
+    # Keep the weight placements, gradient reductions and other macros free.
+    params, grads = set(space.case.params), set(space.case.paired)
+    aligned = {}
+    for macro in space.cg.macros:
+        if not (params.intersection(macro.inputs) or grads.intersection(macro.outputs)):
+            continue
+        opts = [o for o in space.options[macro.name]
+                if tuple((d.role, d.n) for d in o.digits) == space.mesh
+                and all(d.axis == split and not d.zigzag for d in o.digits)]
+        if opts:
+            aligned[macro.name] = opts
+    if aligned:
+        print("boundary-aligned parameters", sorted(aligned), flush=True)
+        yield from projected(aligned)
+
     # Try each shared axis and a single joint start for disjoint contractions.
     together = {}
     for axis in sorted(clusters, key=lambda a: (-space.g.axes[a].size, a)):
@@ -233,10 +249,8 @@ def _locality_starts(space):
         yield from projected(together)
         # A parameter-free consumer can expose different axes from its producers.
         # Keep those consumers free to choose their own partition in an extra start.
-        weights = set(space.case.params)
-        paired = set(space.case.paired)
         anchored = {m.name: together[m.name] for m in space.cg.macros
-                    if m.name in together and (weights.intersection(m.inputs) or paired.intersection(m.outputs))}
+                    if m.name in together and (params.intersection(m.inputs) or grads.intersection(m.outputs))}
         if anchored and anchored != together and anchored not in clusters.values():
             print("intra-host parameter groups", sorted(anchored), flush=True)
             yield from projected(anchored)
@@ -301,6 +315,8 @@ def _shortlist(space, layers, boundary, width):
         return result
 
     def consider(proposals, parent=None):
+        if distributed:
+            proposals = (_gradient_owners(space.case, p) for p in proposals)
         batch = list(dict.fromkeys(p for p in proposals if p not in seen))
         seen.update(batch)
         program, prior = parent if parent is not None else (None, None)

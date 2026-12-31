@@ -16,6 +16,45 @@ from proto.ir_study.ir_c.ir import is_spatial
 from proto.ir_study.ir_c.lns import _spatial
 
 
+def _gradient_owners(case, program):
+    """Restrict replicated terminal contractions to the outputs consumed by each replica.
+
+    A mesh coordinate used to cut the reduction varies between contributors. A
+    coordinate unused by the contraction instead selects its own weight shard.
+    Preserve an outer varying coordinate as a local digit for interleaved shards.
+    """
+    weights = dict(program.params)
+    read = {case.class_of.get(t, t) for f in program.families for t in case.g.op_by_name(f.op).inputs}
+    patch = {}
+    for f in program.families:
+        op = case.g.op_by_name(f.op)
+        if op.kind != "einsum" or len(op.outputs) != 1 or op.spec.get("fn"):
+            continue
+        out = case.class_of[op.outputs[0]]
+        layout = weights.get(case.paired.get(out))
+        if not layout or out in read or any(d.axis not in op.contract_axes for d in f.digits):
+            continue
+        used = {d.role for d in _spatial(f)}
+        if all(d.role in used for d in layout):
+            continue
+        # Only plain weight axes can be projected into the producer directly.
+        if op.spec.get("rename", {}).get(op.outputs[0]):
+            continue
+        if any(d.axis not in op.iter_axes or d.axis in op.contract_axes or d.zigzag for d in layout):
+            continue
+        extra, inner = [], set()
+        for d in reversed(layout):
+            if d.role not in used:
+                extra.append(d)
+                inner.add(d.axis)
+            elif d.axis in inner:
+                extra.append(replace(d, role=ir.LOCAL))
+        patch[f.op] = replace(f, digits=f.digits + tuple(reversed(extra)))
+    if not patch:
+        return program
+    return replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+
+
 def _storage(case, mesh, program):
     """A full mesh partition already present in the graph can also be a persistent matrix layout."""
     targets = dict(program.params)

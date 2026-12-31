@@ -144,6 +144,9 @@ def _edits(run, rp, shapes, ids, group):
                     return
             m, n, k = (sum(v) if i == axis else v[0] for i, v in enumerate(dims))
             secs = bl.tab.gemm(m, n, k, b_layout="NK_transpose") if axis == 1 else None
+            # Match the standalone leaf for thin contractions outside the layout grid.
+            if secs is None and min(m, n) < 16:
+                secs = cost.stream_time(machine, 2 * (m*k + n*k + m*n)) + bl.launch
             if secs is None:
                 secs = bl.tab.gemm(m, n, k)
             # Concatenated operands and split outputs for a shared input. A dot over
@@ -407,11 +410,18 @@ def packed_candidates(owners, layers, boundary, width):
     from proto.ir_study.ir_c._refine import _partitioned
 
     programs = list(owners.values())
-    selected, counts = {}, Counter()
+    # A transport change or a packing edit does not change the logical
+    # program. Keep its best realization first, then fill spare slots by score.
+    groups = defaultdict(list)
+    seen = set()
     for score, i, key, trial in sorted(ranked):
         group = _partitioned(trial.g, programs[i]), _shared_scatters(trial, packed=True)
-        if counts[group] < width:
+        owner = group, programs[i]
+        groups[group].append((owner in seen, score, i, key, trial))
+        seen.add(owner)
+    selected = {}
+    for group, rows in groups.items():
+        for _, score, i, key, trial in sorted(rows)[:width]:
             selected[trial] = programs[i]
-            counts[group] += 1
             print("packed", score, "partitioned", group, "owner", i, "edits", key, flush=True)
     return selected
