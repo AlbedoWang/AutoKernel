@@ -112,6 +112,29 @@ def _consumer_splits(moves, program):
         yield replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
 
 
+def _shared_reads(space, moves, program):
+    """Offer either reader's layout when a backward contraction reuses all forward operands and a result."""
+    families = {f.op: f for f in program.families if not f.kernel.startswith("group:")
+                and f.op in moves.cg.macro_by_name and moves.macro(f.op).is_contracting
+                and all(is_spatial(d) for d in f.digits)}
+    for name, bwd in families.items():
+        if moves.g.op_by_name(name).phase != "bwd":
+            continue
+        for parent in sorted(moves.up[name] & families.keys()):
+            if (moves.g.op_by_name(parent).phase != "fwd"
+                    or not set(moves.macro(parent).inputs) <= set(moves.macro(name).inputs)):
+                continue
+            fwd = families[parent]
+            if fwd.digits == bwd.digits:
+                continue
+            for dst, src in ((fwd, bwd), (bwd, fwd)):
+                if not any(o.digits == src.digits for o in space.options[dst.op]):
+                    continue
+                trial = moves.family(moves.macro(dst.op), src.digits, like=dst)
+                if trial is not None and moves.legal(trial):
+                    yield replace(program, families=tuple(trial if f.op == dst.op else f for f in program.families))
+
+
 def _storage(case, mesh, program):
     """A full mesh partition already present in the graph can also be a persistent matrix layout."""
     targets = dict(program.params)

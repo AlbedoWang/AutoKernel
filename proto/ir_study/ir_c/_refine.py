@@ -15,7 +15,7 @@ from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
 from proto.ir_study.ir_c._neighborhood import (_coarser, _consumer_splits, _gather_layout, _gradient_owners, _joins, _layouts, _lift,
-                                               _rotations, _storage, _subsets, _sums, _tiles)
+                                               _rotations, _shared_reads, _storage, _subsets, _sums, _tiles)
 from proto.ir_study.ir_c._queues import _endpoints, _ready_order
 from proto.ir_study.ir_c.coarsen import _reduction_partitions, macro_program
 from proto.ir_study.ir_c.ir import is_spatial, timed
@@ -388,6 +388,7 @@ def _shortlist(space, layers, boundary, width):
                 if distributed:
                     pending[_gather_layout(space, seed)] = None
                     pending.update(dict.fromkeys(_consumer_splits(moves, seed)))
+                    pending.update(dict.fromkeys(_shared_reads(space, moves, seed)))
                 pending.update(dict.fromkeys(_tiles(moves, seed)))
                 if distributed:
                     pending.update(dict.fromkeys(_sums(space, seed)))
