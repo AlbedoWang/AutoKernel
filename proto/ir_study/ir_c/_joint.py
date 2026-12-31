@@ -185,7 +185,7 @@ def _region(run, nodes, transfers, phases, loads, side, following, cold):
     sizes, paired = transfers
     work, traffic, link = Counter(), Counter(), Counter()
     payload_time, packing, network = Counter(), Counter(), Counter()
-    release = {}
+    release, contended = {}, set()
     m = run.blocks.m
     active = phases[side] | (loads[following] if following is not None else set())
     for k, stage in ([(i, following) for i in sorted(active)] + ([(i, side) for i in sorted(loads[side])] if cold else [])):
@@ -216,6 +216,8 @@ def _region(run, nodes, transfers, phases, loads, side, following, cold):
             local = not remote(tuple(d for _, d in node.res))
             if not local:
                 release[k] = min(library, run.blocks.launch)
+                if per_rank is not None:
+                    contended.add(k)
             for resource in node.res:
                 if not local:
                     network[resource[1]] += library * 1e6
@@ -303,13 +305,15 @@ def _region(run, nodes, transfers, phases, loads, side, following, cold):
                 continue
             task = run.tasks[nodes[k].tasks[0]]
             op = run.g.op_by_name(task.op)
+            if contended and op.kind == "einsum":
+                contended.add(k)
             if op.kind in ("attention", "attention_bwd"):
                 q = op.inputs[0]
                 box = project(run.g, op, task.region, q)
                 rows = prod(sum(h-l for l,h in ivs(run.g, box, a)) for a in cost.leaves(run.g, q)[:-1])
                 if rows >= ATTN_Q_TILE * m.gpu.sms:
                     occupied.add(k)
-    return floor, sorted(lines), occupied, release
+    return floor, sorted(lines), occupied, release, contended
 
 
 def _window(nodes, active):
@@ -341,18 +345,28 @@ def _total(spans, layers):
 
 
 def _charge(t, envelope):
-    floor, lines, _, _ = envelope
+    floor, lines, *_ = envelope
     return max(a * max(t, floor) + b for a, b in lines)
 
 
 _REGIONS = ((0, 0, False), (0, 1, False), (1, 1, False), (1, None, False), (0, 0, True))
 
 
-def _admit(nodes, deps, slots, occupied, release):
-    """A previously issued EFA kernel can progress during a full wave of attention."""
-    if not occupied:
+def _admit(nodes, deps, slots, occupied, release, contended):
+    """Apply attention launch waits and the same one-pass P2P/GEMM admission as _Run._overlap."""
+    if not occupied and not contended:
         return max(t + nodes[k].dur for k, t in slots.items())
     free, finish = Counter(), {}
+    # Each rank already serializes its own GEMMs and its NCCL peer batches.
+    # Only the other queue can still be active at a nominal start. Charge
+    # the later launch once, taking the slowest rank, without feeding back delays.
+    busy, delay = Counter(), {}
+    for k in sorted(contended.intersection(slots), key=lambda i: (slots[i], nodes[i].kind == "nccl")):
+        node = nodes[k]
+        wait = max(busy[d] for _, d in node.res) - slots[k]
+        delay[k] = min(node.dur, max(0., wait))
+        for _, d in node.res:
+            busy[d] = max(busy[d], slots[k] + node.dur)
     windows = defaultdict(list)
     for k in sorted(occupied, key=slots.get):
         windows[nodes[k].res[0][1]].append(k)
@@ -366,7 +380,7 @@ def _admit(nodes, deps, slots, occupied, release):
                     end = finish.get(a, slots[a] + nodes[a].dur)
                     if end - nodes[a].dur < start + release[k] and start < end:
                         start = end
-        finish[k] = start + node.dur
+        finish[k] = start + node.dur + delay.get(k, 0.)
         for r in node.res:
             free[r] = finish[k]
     return max(finish.values())
