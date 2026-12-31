@@ -7,7 +7,7 @@ from math import prod
 from autokernel.runtime.lib import _op_axes
 from proto.ir_study.common import cost
 from proto.ir_study.common.cases import WORLD, leaves
-from proto.ir_study.common.plan import Compute, Move
+from proto.ir_study.common.plan import Box, Compute, Move
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c import coarsen, ir, space
@@ -76,6 +76,40 @@ def _gather_layout(space, program):
                            and all(d.axis == lead for d in ds)), layout)
         params.append((t, layout))
     return replace(program, params=tuple(params))
+
+
+def _consumer_splits(moves, program):
+    """Try gathering the operands of an expanding contraction at its output owners."""
+    case, g = moves.case, moves.g
+    users = defaultdict(set)
+    for f in program.families:
+        for t in g.op_by_name(f.op).inputs:
+            users[case.class_of.get(t, t)].add(_spatial(f))
+
+    edits = defaultdict(dict)
+    for f in program.families:
+        op = g.op_by_name(f.op)
+        if (op.kind != "einsum" or op.spec.get("fn") or len(op.outputs) != 1 or
+                f.kernel.startswith("group:") or not all(is_spatial(d) for d in f.digits) or
+                not any(d.axis in op.contract_axes for d in f.digits)):
+            continue
+        y, = op.outputs
+        layouts = users[case.class_of[y]]
+        if len(layouts) != 1 or cost.nbytes(g, y, Box()) <= sum(cost.nbytes(g, t, Box()) for t in op.inputs):
+            continue
+        digits, = layouts
+        if (prod(d.n for d in digits) != prod(moves.dims.values()) or
+                any(d.axis in op.contract_axes for d in digits) or
+                f.op not in moves.cg.macro_by_name or digits not in moves.options(f.op)):
+            continue
+        mc = moves.macro(f.op)
+        candidate = moves.family(mc, digits, like=f)
+        if candidate is not None and moves.legal(candidate):
+            edits[op.phase].update(coarsen.member_family(moves.cg, mc, candidate))
+
+    for phases in _subsets(edits):
+        patch = {op: fam for phase in phases for op, fam in edits[phase].items()}
+        yield replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
 
 
 def _storage(case, mesh, program):

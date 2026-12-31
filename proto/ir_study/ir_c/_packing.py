@@ -152,6 +152,14 @@ def _edits(run, rp, shapes, ids, group):
                 if len(shared) != 1:
                     return
             m, n, k = (sum(v) if i == axis else v[0] for i, v in enumerate(dims))
+            # Stack._products aligns the joined BF16 row stride to 16 bytes.
+            extra = 0.
+            if axis == 1 and (pad := -n % 8):
+                n += pad
+                extra = transfer(pad * k * 2)
+            if axis == 2 and (pad := -k % 8):
+                k += pad
+                extra = transfer(pad * m * 2) + transfer(pad * n * 2)
             secs = bl.tab.gemm(m, n, k, b_layout="NK_transpose") if axis == 1 else None
             if secs is None:
                 secs = bl.tab.gemm(m, n, k)
@@ -161,7 +169,7 @@ def _edits(run, rp, shapes, ids, group):
                 secs += transfer(m*k*2) + transfer(n*k*2)
             else:
                 secs += transfer((n if axis == 1 else m)*k*2) + transfer(m*n*2) + (len(js)-1)*bl.launch
-            batches.append((js, secs))
+            batches.append((js, secs + extra))
         return batches
 
     for tensors in (weights, grads):

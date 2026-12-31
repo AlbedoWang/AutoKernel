@@ -272,16 +272,14 @@ class Layout:
                 return make_box(g, {x: merge_ivs(iv for b in group for iv in ivs(g, b, x)) for x in leaves(g, t)})
             covered = [envelope(grp) for grp in self._groups(timed)]
             extra = [b for b, tm in lst if not tm and not covers(g, covered, b)]
-            groups = self._groups(timed + extra)
+            # Keep one base for the permanent shard. Stack allocates the actual
+            # owned box and builds phase receivers from the projected reads.
+            groups = [timed + extra] if t in dense else self._groups(timed + extra)
             # A multidimensional hull may include corners outside every original access. Keep storage unambiguous.
             while len(groups) > 1:
                 bounds = [envelope(group) for group in groups]
                 merged = self._groups(bounds)
                 if len(merged) == len(groups):
-                    # Give a persistent shard one base pointer only when
-                    # combining its disjoint tiles introduces no new cells.
-                    if t in dense and covers(g, bounds, envelope(bounds)):
-                        groups = [timed + extra]
                     break
                 owners = {id(box): group for box, group in zip(bounds, groups)}
                 groups = [[b for box in component for b in owners[id(box)]] for component in merged]

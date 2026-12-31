@@ -125,8 +125,30 @@ def _matrix_view(x, axes, rows, cols):
     return result if (a == 1 and b >= m) or (b == 1 and a >= n) else None
 
 
+def _cross_phase(ex):
+    """Values and partial accumulators needed after a layer's forward arena is reused."""
+    values = set(ex.plan.inputs) | set(ex.plan.outputs)
+    saved, cursor = {}, Counter()
+    for i in range(len(ex.plan.tasks)):
+        if not ex.phase.get(ex.node_of[i]):
+            continue
+        for p, _ in ex.rp.reads[i]:
+            if p.maker is None or ex.phase.get(ex.node_of[p.maker], True):
+                continue
+            if p.cov is None:
+                values.add(p.tensor)
+            else:
+                # Several in-place merge stages can share one accumulator.
+                for tile in p.buf or ():
+                    if id(tile) not in saved:
+                        saved[id(tile)] = cursor[p.dev]
+                        cursor[p.dev] += (tile.nbytes + 255) // 256 * 256
+    return values, saved, cursor
+
+
 def _direct_exchanges(ex):
     """Private peer partials can be produced into and consumed from ordinary NCCL buffers."""
+    _, saved, _ = _cross_phase(ex)
     users = defaultdict(set)
     for j, task in enumerate(ex.plan.tasks):
         if isinstance(task, Move):
@@ -145,7 +167,10 @@ def _direct_exchanges(ex):
             if (len(src.buf) != 1 or len(dst.buf) != 1 or users[id(dst.buf[0])]
                     or users[id(src.buf[0])] != {k} or not isinstance(ex.plan.tasks[src.maker], Compute)):
                 break
+            if id(dst.buf[0]) in saved:
+                break
             tile = src.buf[0]
+            direct &= id(tile) not in saved
             direct &= all(ivs(ex.g, box, a) == intervals
                           for a, intervals in zip(tile.axes[1:], tile.atoms[1:], strict=True))
             direct &= len(ivs(ex.g, box, tile.axes[0])) == 1
@@ -188,7 +213,7 @@ def _reuse(ex, layers):
     names.difference_update(ex.plan.tasks[j].tensor for k in fwd ^ bwd for j in nodes[k]["tasks"])
     # Matching reads and transfer sets imply identical packed receivers on every rank.
     reads = [defaultdict(set), defaultdict(set)]
-    saved = set(ex.plan.inputs) | set(ex.plan.outputs)
+    saved, _, live = _cross_phase(ex)
     for i, task in enumerate(ex.plan.tasks):
         side = ex.phase.get(ex.node_of[i])
         if side is None:
@@ -196,8 +221,6 @@ def _reuse(ex, layers):
         for p, box in ex.rp.reads[i]:
             if p.tensor in names and isinstance(task, Compute):
                 reads[side][p.tensor].add((task.dev, box))
-            if side and p.maker is not None and ex.phase.get(ex.node_of[p.maker]) is False:
-                saved.add(p.tensor)
     names = {t for t in names if reads[0][t] and reads[0][t] == reads[1][t]}
     # A packed collective can be elided only as a whole on every rank.
     before = None
@@ -209,7 +232,7 @@ def _reuse(ex, layers):
                 names.difference_update(ts)
     # Bound each receiver by the full enclosing tile. Account for the temporary arena,
     # persistent layer values, BF16 shards and four FP32 Adam/gradient buffers.
-    live, receivers = Counter(), Counter()
+    receivers = Counter()
     for (d, t), tiles in ex.static.tiles.items():
         if t in ex.case.params:
             receivers[d] += sum(tl.nbytes for tl in tiles) * (layers if t in names else 2)
@@ -354,23 +377,7 @@ class Stack(Executor):
 
     def storage_pool(self, symm, count):
         self._cut()
-        self.saved = {}
-        cursor = Counter()
-        required = set(self.plan.inputs) | set(self.plan.outputs)
-        for i in range(len(self.plan.tasks)):
-            if not self.phase.get(self.node_of[i]):
-                continue
-            for p, _ in self.rp.reads[i]:
-                if p.maker is not None and self.phase.get(self.node_of[p.maker]) is False:
-                    if p.cov is None:
-                        required.add(p.tensor)
-                    else:
-                        # A partial can feed a deferred merge. Its accumulator may
-                        # also be shared by several in-place stages of that merge.
-                        for tile in p.buf:
-                            if id(tile) not in self.saved:
-                                self.saved[id(tile)] = cursor[p.dev]
-                                cursor[p.dev] += (tile.nbytes + 255) // 256 * 256
+        required, self.saved, cursor = _cross_phase(self)
         # Every rank uses the same local offsets as all its peers.
         self.owned = []
         for (d,t),tiles in sorted(self.L.tiles.items()):
@@ -572,11 +579,6 @@ class Stack(Executor):
             send = [j for j in js if self.plan.tasks[j].src == r]
             recv = [j for j in js if self.plan.tasks[j].dst == r]
             tiles = [self.rp.writes[j][0].buf[0] for j in recv]
-            if self.temporary is not None:
-                if any(id(tile) in self.saved for tile in tiles):
-                    continue
-                if direct and id(self.rp.reads[send[0]][0][0].buf[0]) in self.saved:
-                    direct = False
             lengths = [math.prod(t.shape) for t in tiles]
             rma = self.rma is not None and k in self.rma.slots
             if rma:
