@@ -900,7 +900,8 @@ class Stack(Executor):
                 self.write(self.L.tile(rank, t, part), part, self.restrict(t, value, box, part))
 
     def _products(self, js):
-        views = [self._matrix(j) for j in js]
+        packed = {}
+        views = [self._matrix(j, packed) for j in js]
         if any(v is None for v in views):
             raise ValueError("incompatible matrix views")
         a, b, out = zip(*views, strict=True)
@@ -1252,7 +1253,7 @@ class Stack(Executor):
             return None
         return op, a, b, y, m, k, n
 
-    def _matrix(self, i):
+    def _matrix(self, i, packed=None):
         axes = self._matrix_axes(i)
         if axes is None:
             return None
@@ -1274,6 +1275,14 @@ class Stack(Executor):
             box = project(g, op, task.region, t)
             x = self.view(self.L.tile(self.rank, t, box), self.rank, box)
             v = _matrix_view(x, axes, r, c)
+            if v is None and packed is not None and x is not None and len(set(axes)) == len(axes) == x.ndim:
+                # Only a joined product can amortize this copy. Reuse shared inputs.
+                key = t, box, tuple(r), tuple(c)
+                if key not in packed:
+                    order = r + c
+                    dense = x.permute([axes.index(a) for a in order]).contiguous()
+                    packed[key] = _matrix_view(dense, order, r, c)
+                v = packed[key]
             if v is None or v.dtype != out.dtype:
                 return None
             inputs.append(v)
@@ -1293,7 +1302,7 @@ class Stack(Executor):
             box = project(g, op, task.region, t)
             x = self.view(self.L.tile(self.rank, t, box), self.rank, box)
             if x is not None and _matrix_view(x, axes, rows, cols) is None:
-                yield x.numel() * x.element_size()
+                yield (t, box, tuple(rows), tuple(cols)), x.numel() * x.element_size()
 
     def _traffic(self, phases, loads):
         """Recreate receiver slices and contraction strides without launching kernels or opening process groups."""
@@ -1302,7 +1311,7 @@ class Stack(Executor):
         self.active = None
         layout = self.L
         orders = self._matrix_orders()
-        sizes, packs = {}, defaultdict(list)
+        sizes, packs = {}, defaultdict(dict)
         for rank in range(self.world):
             self.rank, self.L = rank, layout
             self.matrix_orders = orders.copy()
@@ -1318,10 +1327,10 @@ class Stack(Executor):
                 if k in self.fused:
                     continue
                 self.L = self.layouts[self.phase[k]]
-                for size in self._packing(j):
-                    packs[k].append(size)
+                for key, size in self._packing(j):
+                    packs[k][key] = size
         self.L = layout
-        return sizes, packs
+        return sizes, {k: list(inputs.values()) for k, inputs in packs.items() if inputs}
 
     def compute(self, i):
         matrices = self._matrix(i)

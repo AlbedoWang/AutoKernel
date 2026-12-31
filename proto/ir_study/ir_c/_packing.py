@@ -11,7 +11,7 @@ from autokernel.kernel.expr import Binary, Tensor
 from proto.ir_study.common import cost
 from proto.ir_study.common.builders import project
 from proto.ir_study.common.plan import Compute, Merge
-from proto.ir_study.common.topology import collective_time, remote
+from proto.ir_study.common.topology import collective_time, pair_price, remote
 from proto.ir_study.ir_c._neighborhood import _lift
 
 
@@ -87,6 +87,8 @@ def _shared_scatters(run, *, packed=False):
 def _matrices(ex, wanted):
     """Use the executor's stride and receiver checks before joining products on any rank."""
     ex._cut()
+    if not wanted:
+        return {}
     ex.active = None
     base, orders = ex.L, ex._matrix_orders()
     result = {}
@@ -96,7 +98,7 @@ def _matrices(ex, wanted):
         ex._receiver_geometry()
         for i in wanted[d]:
             ex.L = ex.layouts[ex.phase[ex.node_of[i]]]
-            views = ex._matrix(i)
+            views = ex._matrix(i, {})
             if views is not None and views[0].dtype == torch.bfloat16:
                 a, b, y = views
                 result[i] = (a.size(0), b.size(1), a.size(1))
@@ -323,12 +325,28 @@ def _transports(run, boundary):
             yield trial
 
 
+def _duplex(run, ex):
+    """Opposite sends of the same activation can use a single measured exchange."""
+    peers = defaultdict(list)
+    for node in run.nodes:
+        if len(node.tasks) != 1 or not node.name.startswith("nccl:p2p "):
+            continue
+        j, = node.tasks
+        mv = run.tasks[j]
+        if mv.coverage is not None or mv.tensor in run.plan.inputs or any(ex.phase.get(p) for p in node.deps):
+            continue
+        peers[node.res, mv.tensor].append(j)
+    for js in peers.values():
+        if len(js) == 2 and (size := cost.pair_payload(run.g, [run.tasks[j] for j in js])):
+            price = pair_price("p2p", size)
+            if price and price[0] == "nvshmem":
+                yield js, price[1]
+
+
 def _alternatives(run, ex):
     if run.serial or not remote(range(run.mesh.world)):
         return
     groups = list(_siblings(run.case))
-    if not groups:
-        return
     ids, wanted = {}, defaultdict(list)
     names = {name for group in groups for ops in group[:3] for name in ops}
     for j, task in enumerate(run.tasks):
@@ -338,6 +356,8 @@ def _alternatives(run, ex):
             if task.op in names:
                 wanted[task.dev].append(j)
     shapes = _matrices(ex, wanted)
+    if pairs := list(_duplex(run, ex)):
+        yield (pairs,)
     for group in groups:
         yield tuple(_edits(run, ex.rp, shapes, ids, group))
     # The direct inputs and outputs of a common reader or producer can be
