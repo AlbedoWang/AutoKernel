@@ -901,14 +901,24 @@ class Stack(Executor):
                 raise ValueError("inconsistent shared matrix operand")
             return True
 
+        # Keep the row stride of a packed GEMM aligned to 16 bytes. Joined
+        # widths can be unaligned even when the individual inputs are dense.
+        align = 16 // a[0].element_size()
         if common(0, a):
-            value = torch.mm(a[0], torch.cat([x.T for x in b]).T)
+            rows = [x.T for x in b]
+            n = sum(x.size(0) for x in rows)
+            if pad := -n % align:
+                rows.append(rows[0].new_zeros((pad, rows[0].size(1))))
+            value = torch.mm(a[0], torch.cat(rows).T)[:, :n]
             axis = 1
         elif common(1, b):
             value = torch.mm(torch.cat(a), b[0])
             axis = 0
         else:
             # This contraction is the sum of the private input-gradient products.
+            if pad := -sum(x.size(1) for x in a) % align:
+                a = (*a, a[0].new_zeros((a[0].size(0), pad)))
+                b = (*b, b[0].new_zeros((pad, b[0].size(1))))
             torch.mm(torch.cat(a, 1), torch.cat(b), out=out[0])
             return
         for dst, part in zip(out, value.split([x.size(axis) for x in out], axis), strict=True):
