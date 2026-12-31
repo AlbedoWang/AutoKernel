@@ -164,6 +164,7 @@ def _physical(run, phases, loads, layers):
         nodes[k].dur = library + sum(stream(2 * size) for size in sizes_in) + delivery
         paired[k] = (library, 0., sum(sizes_in) * (len(members) - 1))
     if leaders:
+        loads[0].difference_update(leaders.keys() - set(leaders.values()))
         for k in phases[0]:
             nodes[k].deps = {leaders.get(p, p) for p in nodes[k].deps}
     for k in _gradient_nodes(executor, private):

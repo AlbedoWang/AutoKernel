@@ -300,17 +300,17 @@ def _direct_gathers(ex, retained):
     return direct
 
 
-def _gather_batches(ex, order):
+def _gather_batches(ex):
     """Group equal-shard broadcasts, including all-to-alls with identical sends per source."""
     batches = defaultdict(list)
     tasks = ex.plan.tasks
-    for engine, k in order:
-        if engine != "efa" or k not in ex.fetch_phase[0] or k in ex.direct_gathers:
-            continue
+    for k in sorted(ex.fetch_phase[0]):
         node = ex.s1["nodes"][k]
+        if node["kind"] != "nccl" or k in ex.direct_gathers or node["deps"]:
+            continue
         members = tuple(sorted(d for _, d in node["res"]))
         op = node["name"].split()[0]
-        if len(members) <= 2 or node["deps"] or op not in ("nccl:all-gather", "nccl:all-to-all"):
+        if len(members) <= 2 or not remote(members) or op not in ("nccl:all-gather", "nccl:all-to-all"):
             continue
         js = node["tasks"]
         t = tasks[js[0]].tensor
@@ -726,6 +726,15 @@ class Stack(Executor):
         self.direct_gathers = _direct_gathers(self, self.retained)
         if self.direct_gathers:
             self.own[0] = [p for p in self.own[0] if p[0].tensor not in self.direct_gathers.values()]
+        self.gather_batches = _gather_batches(self) if self.retained else {}
+        if self.gather_batches:
+            # Only the charged leader may launch a batch. Its event satisfies
+            # every reader, including cold-start readers of a different member.
+            leaders = {k: group[0] for k, group in self.gather_batches.items()}
+            self.fetch_phase[0].difference_update(leaders.keys() - set(leaders.values()))
+            for k, needs in self.acquire.items():
+                if not self.phase.get(k):
+                    self.acquire[k] = sorted({leaders.get(p, p) for p in needs})
         gradients = _gradient_nodes(self, exchanges)
         for k in gradients:
             nodes[k] = dict(nodes[k], res=[("gradient", d) for _, d in nodes[k]["res"]])
@@ -752,7 +761,6 @@ class Stack(Executor):
             starts, _ = _fill_gaps(nodes, self.deps, work, self.fetch_phase[following])
             order = self.orders[side] + [(self.engine[k], k) for k in self.loads[following]]
             self.lookahead[side, following] = sorted(order, key=lambda item: (starts[item[1]], self.s1["nodes"][item[1]]["order"]))
-        self.gather_batches = _gather_batches(self, self.lookahead.get((False, False), ())) if self.retained else {}
         self.available = {k: torch.cuda.Event() for k in self.loads[0]}
         active = {k for k, side in self.phase.items() if not side}
         follow = self.steps[1][1]
@@ -1079,12 +1087,7 @@ class Stack(Executor):
             dist.all_gather_into_tensor(dst.view(-1), src.view(-1), group=self.pgs[tuple(range(self.world))])
             return
         if k in self.gather_batches:
-            group = self.gather_batches[k]
-            key = self.active_layer, group[0]
-            if key not in self.batch_issued:
-                self._gather_weights(group)
-                self.batch_issued.add(key)
-            return
+            return self._gather_weights(self.gather_batches[k])
         if k in self.exchange_batches:
             # Cold-start fetch order may differ from steady-state lookahead.
             k, js = self.exchange_batches[k]
@@ -1389,9 +1392,7 @@ class Stack(Executor):
         self.retained, self.fixed = _reuse(self, layers)
         self.direct_gathers = _direct_gathers(self, self.retained)
         nodes = self.s1["nodes"]
-        order = (("efa", k) for k in sorted(loads[0]) if nodes[k]["kind"] == "nccl"
-                 and remote([d for _, d in nodes[k]["res"]]))
-        self.gather_batches = _gather_batches(self, order) if self.retained else {}
+        self.gather_batches = _gather_batches(self) if self.retained else {}
         deliveries = defaultdict(list)
         sizes, packs = {}, defaultdict(dict)
         for rank in range(self.world):
