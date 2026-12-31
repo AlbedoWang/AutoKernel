@@ -180,21 +180,15 @@ def _direct_exchanges(ex):
 
 def _gradient_nodes(ex, exchanges):
     """Only private exchanges ending in terminal gradient folds use the gradient stream."""
-    nodes = ex.s1["nodes"]
-    private = set(exchanges)
-    if ex.local_folds:
-        private.update(k for k, node in enumerate(nodes) if ex.phase.get(k)
-                       and node["name"].startswith("nccl:p2p ")
-                       and remote([d for _, d in node["res"]])
-                       and ex.local_folds.issuperset(node["tasks"]))
-    if not private:
+    if not exchanges:
         return set()
     users = defaultdict(set)
     for k, parents in ex.deps.items():
         for parent in parents:
             users[parent].add(k)
+    nodes = ex.s1["nodes"]
     group = set()
-    for k in private:
+    for k in exchanges:
         folds = users[k]
         if folds and all(not users[f] and nodes[f]["kind"] == "merge"
                          and all(getattr(ex.plan.tasks[j], "tensor", None) in ex.case.paired
