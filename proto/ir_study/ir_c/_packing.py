@@ -15,7 +15,7 @@ from proto.ir_study.common.topology import collective_time, pair_price, remote
 from proto.ir_study.ir_c._neighborhood import _lift
 
 
-def _siblings(case):
+def _projection_groups(case):
     """Group projections by input. An input adjoint need not have a weight adjoint."""
     g = case.g
     mm = {op.inputs: op for name in case.ops if (op := g.op_by_name(name)).kind == "einsum"
@@ -35,7 +35,11 @@ def _siblings(case):
         if case.paired.get(grad) != w:
             dw = grad = None
         siblings[x].append((fwd.name, dw.name if dw else None, dx.name, w, grad))
-    for group in siblings.values():
+    return siblings.values()
+
+
+def _siblings(case):
+    for group in _projection_groups(case):
         if len(group) > 1:
             fwd, dw, dx, weights, grads = zip(*group, strict=True)
             yield fwd, tuple(n for n in dw if n), dx, weights, tuple(t for t in grads if t)

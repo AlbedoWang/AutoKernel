@@ -178,11 +178,51 @@ def _subsets(names):
         yield names
 
 
+def _projection_layouts(moves, program, macros):
+    """Try a common mesh for a projection and its adjoints, individually and across siblings."""
+    from proto.ir_study.ir_c._packing import _projection_groups
+
+    groups = _projection_groups(moves.case)
+    for anchor in range(3):
+        aligned = {}
+        for group in groups:
+            edits = {}
+            for fwd, dw, dx, weight, _ in group:
+                ops = fwd, dw, dx
+                source = ops[anchor]
+                if source is None or any(n not in macros or macros[n].kernel != "own" for n in ops if n):
+                    continue
+                spatial = _spatial(macros[source])
+                patch = {}
+                for name in ops:
+                    if name is None or _spatial(macros[name]) == spatial:
+                        continue
+                    if spatial not in moves.options(name):
+                        break
+                    f = macros[name]
+                    times = moves.remap(tuple(d for _, d in ir.timed(f.digits)), f.digits, spatial)
+                    trial = moves.family(moves.macro(name), spatial + (times or ()), like=f)
+                    if trial is None or not moves.legal(trial):
+                        break
+                    patch[name] = trial
+                else:
+                    if patch:
+                        edits[weight] = patch
+                        aligned.update(patch)
+            for weights in _subsets(edits):
+                changes = {n: f for w in weights for n, f in edits[w].items()}
+                yield replace(program, families=tuple(changes.get(f.op, f) for f in program.families))
+        if aligned:
+            yield replace(program, families=tuple(aligned.get(f.op, f) for f in program.families))
+
+
 def _layouts(moves, program):
-    """Split equal-incidence axes individually or in concert, preserving the other contraction dimensions."""
+    """Align shared projections or split equal-incidence axes individually or in concert."""
     graph, cg = moves.g, moves.cg
     # Contractions are singleton macros. A separate pointwise chain may now end in a distributed sum.
     macros = {f.op: f for f in program.families if f.op in cg.macro_by_name}
+    if remote(range(prod(moves.dims.values()))):
+        yield from _projection_layouts(moves, program, macros)
     choices = defaultdict(set)
     for f in program.families:
         op = graph.op_by_name(f.op)
