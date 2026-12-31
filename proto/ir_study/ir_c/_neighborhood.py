@@ -115,6 +115,7 @@ def _consumer_splits(moves, program):
 def _storage(case, mesh, program):
     """A full mesh partition already present in the graph can also be a persistent matrix layout."""
     targets = dict(program.params)
+    distributed = remote(range(prod(n for _, n in mesh)))
     cohorts = defaultdict(set)
     for family in program.families:
         op = case.g.op_by_name(family.op)
@@ -128,6 +129,20 @@ def _storage(case, mesh, program):
             axes = leaves(case.g, weight)
             if all(d.axis in axes and not case.g.axes[d.axis].has("inner") for d in digits):
                 cohorts[digits].add(weight)
+            elif distributed and not any(d.zigzag for d in digits):
+                # Keep the reader's weight coordinates, including their position
+                # within a factored mesh dimension. Shard its replica coordinates
+                # along an unused weight axis, retaining exactly one owner per block.
+                used = {d.axis for d in digits if d.axis in axes}
+                if not used:
+                    continue
+                copies = prod(d.n for d in digits if d.axis not in used)
+                for a in axes:
+                    if a in used or case.g.axes[a].has("inner") or case.g.axes[a].size % copies:
+                        continue
+                    layout = tuple(d if d.axis in used else replace(d, axis=a) for d in digits)
+                    if layout != targets[weight]:
+                        cohorts[layout].add(weight)
     for digits, tensors in cohorts.items():
         for cohort in _subsets(tensors):
             yield replace(program, params=tuple((w, digits if w in cohort else ds) for w, ds in program.params))
