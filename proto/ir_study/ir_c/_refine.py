@@ -192,7 +192,7 @@ def _distributed_starts(space):
             yield program, row["z"]
 
 
-def _locality_starts(space):
+def _locality_starts(space, aligned_starts):
     """Additional starts only. Partition an internal contraction axis within a host
     and keep the boundary partition across hosts. Reuse the full problem's pairs.
     """
@@ -233,7 +233,7 @@ def _locality_starts(space):
             aligned[macro.name] = opts
     if aligned:
         print("boundary-aligned parameters", sorted(aligned), flush=True)
-        yield from projected(aligned)
+        aligned_starts.extend(projected(aligned))
 
     # The branches of a closed sum can have different reduction axes.
     # Match the local contributor groups and the final scatter slots.
@@ -259,7 +259,7 @@ def _locality_starts(space):
             shared.update(patch)
     if shared:
         print("aligned adjoint sums", sorted(shared), flush=True)
-        yield from projected(shared)
+        aligned_starts.extend(projected(shared))
 
     # Try each shared axis and a single joint start for disjoint contractions.
     together = {}
@@ -295,24 +295,32 @@ def _recombined_starts(space, lambdas, limit):
             _, program = skeleton_programs(view, row["sel"], row["mat"])
             seeds.append((program, row["z"]))
     seeds.extend(_distributed_starts(space))
-    seeds.extend(_locality_starts(space))
-    print("additive starts", len(seeds), "elapsed", time.monotonic()-start, flush=True)
+    aligned = []
+    seeds.extend(_locality_starts(space, aligned))
+    print("additive starts", len(seeds) + len(aligned), "elapsed", time.monotonic()-start, flush=True)
     yield from seeds
+    yield from aligned
+    # A bounded sweep of a larger domain need not recover the layouts of
+    # the smaller one. Expand only when alignment adds a new macro option.
     observed = {}
-    for program, _ in seeds:
-        for family in macro_program(space.cg, program).families:
-            observed.setdefault(family.op, set()).add(family.digits)
-    restricted = copy(space)
-    restricted.options = {op: [o for o in opts if op not in observed or o.digits in observed[op]]
-                          for op, opts in space.options.items()}
-    restricted.prod, restricted.need = restricted._classes()
-    restricted.pairs = {(t, i, j): p for (t, i, j), p in space.pairs.items()
-                        if i in restricted.prod[t] and j in restricted.need[t]}
-    print("options and pairs full to restricted",
-          [(sum(map(len, s.options.values())),len(s.pairs)) for s in (space, restricted)], flush=True)
-    for subproblem in (restricted, _copy_space(restricted)):
-        yield from _starts(subproblem, lambdas, limit)
-        print("restricted sweep elapsed", time.monotonic()-start, flush=True)
+    for pool in (seeds, aligned):
+        before = sum(map(len, observed.values()))
+        for program, _ in pool:
+            for family in macro_program(space.cg, program).families:
+                observed.setdefault(family.op, set()).add(family.digits)
+        if sum(map(len, observed.values())) == before:
+            continue
+        restricted = copy(space)
+        restricted.options = {op: [o for o in opts if op not in observed or o.digits in observed[op]]
+                              for op, opts in space.options.items()}
+        restricted.prod, restricted.need = restricted._classes()
+        restricted.pairs = {(t, i, j): p for (t, i, j), p in space.pairs.items()
+                            if i in restricted.prod[t] and j in restricted.need[t]}
+        print("options and pairs full to restricted",
+              [(sum(map(len, s.options.values())),len(s.pairs)) for s in (space, restricted)], flush=True)
+        for subproblem in (restricted, _copy_space(restricted)):
+            yield from _starts(subproblem, lambdas, limit)
+            print("restricted sweep elapsed", time.monotonic()-start, flush=True)
 
 
 def _partitioned(g, program):
