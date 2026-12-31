@@ -209,8 +209,8 @@ def _reuse(ex, layers):
     fixed = {k for k, ts in transfers.items() if ts <= set(ex.case.inputs) - {"X0", "dX1"}
              and not nodes[k]["deps"] and nodes[k]["name"].startswith("nccl:all-gather ")}
     fwd, bwd = ex.fetch_phase
-    names = {t for k in fwd & bwd for t in transfers.get(k, ())}
-    names.difference_update(ex.plan.tasks[j].tensor for k in fwd ^ bwd for j in nodes[k]["tasks"])
+    shared = {t for k in fwd & bwd for t in transfers.get(k, ())}
+    names = shared.difference(ex.plan.tasks[j].tensor for k in fwd ^ bwd for j in nodes[k]["tasks"])
     # Matching reads and transfer sets imply identical packed receivers on every rank.
     reads = [defaultdict(set), defaultdict(set)]
     saved, _, live = _cross_phase(ex)
@@ -219,8 +219,25 @@ def _reuse(ex, layers):
         if side is None:
             continue
         for p, box in ex.rp.reads[i]:
-            if p.tensor in names and isinstance(task, Compute):
+            if p.tensor in shared and isinstance(task, Compute):
                 reads[side][p.tensor].add((task.dev, box))
+
+    # A backward-only fetch can subsume the part of a forward exchange
+    # referenced by the backward graph. Drop only whole redundant launches.
+    from proto.ir_study.common.builders import covers
+    fresh = defaultdict(lambda: defaultdict(list))
+    for k in bwd - fwd:
+        for j in nodes[k]["tasks"]:
+            mv = ex.plan.tasks[j]
+            if mv.tensor in shared:
+                fresh[mv.tensor][mv.dst].append(mv.box)
+    redundant = set()
+    for t, supplied in fresh.items():
+        for d, box in ex.plan.inputs[t]:
+            supplied[d].append(box)
+        if reads[1][t] and all(covers(ex.g, supplied[d], box) for d, box in reads[1][t]):
+            redundant.add(t)
+    bwd.difference_update(k for k in fwd & bwd if k in transfers and transfers[k] <= redundant)
     names = {t for t in names if reads[0][t] and reads[0][t] == reads[1][t]}
     # A packed collective can be elided only as a whole on every rank.
     before = None
