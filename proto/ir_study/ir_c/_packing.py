@@ -69,8 +69,12 @@ def _sum(case, inputs):
 def _shared_scatters(run, *, packed=False):
     """Count closed adjoint sums with identical scatter destinations, or actually shared launches."""
     targets = defaultdict(set)
+    moved, incompatible = set(), set()
     for group in run.groups:
-        if "nccl:reduce-scatter" not in group.options:
+        moved.add(group.tensor)
+        if ("nccl:reduce-scatter" not in group.options
+                or packed and group.chosen != "nccl:reduce-scatter"):
+            incompatible.add(group.tensor)
             continue
         for j in group.moves:
             mv = run.tasks[j]
@@ -78,8 +82,12 @@ def _shared_scatters(run, *, packed=False):
     count = 0
     for _, _, dx, _, _ in _siblings(run.case):
         outputs = [run.case.class_of[run.g.op_by_name(name).outputs[0]] for name in dx]
-        first = targets[outputs[0]]
-        if first and all(targets[t] == first for t in outputs[1:]) and _sum(run.case, outputs):
+        # Match _edits: local summands join the closed sum after the scatter.
+        terms = [t for t in outputs if t in moved]
+        if len(terms) < 2 or incompatible.intersection(terms):
+            continue
+        first = targets[terms[0]]
+        if first and all(targets[t] == first for t in terms[1:]) and _sum(run.case, outputs):
             count += 1
     return count
 
