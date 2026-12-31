@@ -989,7 +989,14 @@ class Stack(Executor):
             axis = 0
         else:
             # This contraction is the sum of the private input-gradient products.
-            if pad := -sum(x.size(1) for x in a) % align:
+            widths = tuple(x.size(1) for x in a)
+            _, joined = self.blocks._adjoint_products(*out[0].shape, widths)
+            if not joined:
+                torch.mm(a[0], b[0], out=out[0])
+                for lhs, rhs in zip(a[1:], b[1:], strict=True):
+                    out[0].addmm_(lhs, rhs)
+                return
+            if pad := -sum(widths) % align:
                 a = (*a, a[0].new_zeros((a[0].size(0), pad)))
                 b = (*b, b[0].new_zeros((pad, b[0].size(1))))
             torch.mm(torch.cat(a, 1), torch.cat(b), out=out[0])

@@ -129,6 +129,20 @@ class Blocks:
                      if case.class_of.get(o, o) in read or case.class_of.get(o, o) in case.outputs}
         self.fallback = Counter()           # missing default regional rows or unmeasured backward calls
 
+    def _adjoint_products(self, m, n, widths):
+        """Price a BF16 sum of products, either joined along K or accumulated into one private output."""
+        k = sum(widths)
+        pad = -k % 8
+        k += pad
+        joined = self.tab.gemm(m, n, k)
+        for width in (k, pad):
+            if width:
+                joined += sum(stream_time(self.m, 4 * size * width) + self.launch for size in (m, n))
+        # beta=1 reads the previous result; each GEMM already includes its output store.
+        separate = sum(self.tab.gemm(m, n, width) for width in widths)
+        separate += (len(widths) - 1) * stream_time(self.m, 2 * m * n)
+        return min(joined, separate), joined <= separate
+
     def compute(self, op_name, region):
         """seconds of op over region (a Compute's block)"""
         g = self.g

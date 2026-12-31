@@ -155,30 +155,25 @@ def _edits(run, rp, shapes, ids, group):
             dims = list(zip(*(shapes[j] for j in js), strict=True))
             if any(len(set(v)) != 1 for k, v in enumerate(dims) if k != axis):
                 return
-            if axis != 2:
-                operand = 0 if axis == 1 else 1
-                shared = {project(g, op, tasks[j].region, op.inputs[operand])
-                          for j in js for op in [g.op_by_name(tasks[j].op)]}
-                if len(shared) != 1:
-                    return
             m, n, k = (sum(v) if i == axis else v[0] for i, v in enumerate(dims))
+            if axis == 2:
+                secs, _ = bl._adjoint_products(m, n, dims[2])
+                batches.append((js, secs))
+                continue
+            operand = 0 if axis == 1 else 1
+            shared = {project(g, op, tasks[j].region, op.inputs[operand])
+                      for j in js for op in [g.op_by_name(tasks[j].op)]}
+            if len(shared) != 1:
+                return
             # Stack._products aligns the joined BF16 row stride to 16 bytes.
             extra = 0.
             if axis == 1 and (pad := -n % 8):
                 n += pad
                 extra = transfer(pad * k * 2)
-            if axis == 2 and (pad := -k % 8):
-                k += pad
-                extra = transfer(pad * m * 2) + transfer(pad * n * 2)
             secs = bl.tab.gemm(m, n, k, b_layout="NK_transpose") if axis == 1 else None
             if secs is None:
                 secs = bl.tab.gemm(m, n, k)
-            # Concatenated operands and split outputs for a shared input. A dot over
-            # concatenated contraction axes produces the sum directly in the leading partial.
-            if axis == 2:
-                secs += transfer(m*k*2) + transfer(n*k*2)
-            else:
-                secs += transfer((n if axis == 1 else m)*k*2) + transfer(m*n*2) + (len(js)-1)*bl.launch
+            secs += transfer((n if axis == 1 else m)*k*2) + transfer(m*n*2) + (len(js)-1)*bl.launch
             batches.append((js, secs + extra))
         return batches
 
@@ -194,7 +189,7 @@ def _edits(run, rp, shapes, ids, group):
     outputs = [run.case.class_of[g.op_by_name(name).outputs[0]] for name in dx]
     chain = _sum(run.case, outputs)
     # Locally complete summands need no scatter. Keep them outside the
-    # concatenated product and fold them once, after the shared reduction.
+    # shared product and fold them once, after the reduction.
     local = set(outputs).difference(gr.tensor for gr in run.groups)
     dx = [name for name, t in zip(dx, outputs, strict=True) if t not in local]
     outputs = [t for t in outputs if t not in local]
