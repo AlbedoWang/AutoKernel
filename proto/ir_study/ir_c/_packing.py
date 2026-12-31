@@ -185,10 +185,15 @@ def _edits(run, rp, shapes, ids, group):
 
     outputs = [run.case.class_of[g.op_by_name(name).outputs[0]] for name in dx]
     chain = _sum(run.case, outputs)
+    # Locally complete summands need no scatter. Keep them outside the
+    # concatenated product and fold them once, after the shared reduction.
+    local = set(outputs).difference(gr.tensor for gr in run.groups)
+    dx = [name for name, t in zip(dx, outputs, strict=True) if t not in local]
+    outputs = [t for t in outputs if t not in local]
     batches = products(dx, 2)
     if not chain or not batches:
         return
-    # Each adjoint must have the same partition into private rank-ordered scatter slots.
+    # Each distributed adjoint must have the same private rank-ordered slots.
     scatters = defaultdict(dict)
     for gr in run.groups:
         if gr.tensor not in outputs:
@@ -238,7 +243,14 @@ def _edits(run, rp, shapes, ids, group):
             if (any(rp.writes[j][0].box != slot for j in adds)
                     or any(not readers[rp.writes[j][0]] <= set(adds) for j in adds[:-1])):
                 return
-            batches.append((merges + adds, transfer(cost.nbytes(g, outputs[0], slot))))
+            fold = merges + adds
+            extra = [(p, box) for j in adds for p, box in rp.reads[j] if p.maker not in fold]
+            if (len(extra) != len(local) or {p.tensor for p, _ in extra} != local
+                    or any(p.cov is not None or box != slot or p.box != slot
+                           or g.tensors[p.tensor].dtype != g.tensors[outputs[0]].dtype for p, box in extra)):
+                return
+            size = cost.nbytes(g, outputs[0], slot)
+            batches.append((fold, transfer(size) + len(extra) * (cost.stream_time(machine, 3 * size) + bl.launch)))
     yield batches
 
 

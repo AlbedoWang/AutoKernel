@@ -1086,10 +1086,15 @@ class Stack(Executor):
         if nd["kind"] == "compute" and len(js) > 1 and k not in self.fused:
             return self._products(js)
         if nd["kind"] == "merge" and isinstance(tasks[js[-1]], Compute):
-            # The leading partial already contains the reduced sum of all products.
+            # Only the rank-local summands lie outside the private reduced sum.
             src = self.rp.base(js[0])
             dst, = self.rp.writes[js[-1]]
             value = self.view(src.buf[0], self.rank, dst.box)
+            for j in js:
+                if isinstance(tasks[j], Compute):
+                    for piece, box in self.rp.reads[j]:
+                        if piece.maker not in js:
+                            value.add_(self.read(self.L.tile(self.rank, piece.tensor, box), self.rank, box))
             return self.write(self.L.tile(self.rank, dst.tensor, dst.box), dst.box, value)
         if self.rma is not None and k in self.rma.slots:
             members = sorted(d for _, d in nd["res"])
