@@ -327,6 +327,28 @@ def _gather_batches(ex, order):
     return {k: group for group in batches.values() if len(group) > 1 for k in group}
 
 
+def _deliver_shards(block, targets):
+    """Copy consecutive rank rows into affine runs of one receiver tile."""
+    targets.sort(key=lambda p: p[0])
+    i = 0
+    while i < len(targets):
+        first, dst = targets[i]
+        stop, step = i + 1, 0
+        while stop < len(targets):
+            rank, view = targets[stop]
+            delta = view.storage_offset() - dst.storage_offset()
+            if stop == i + 1:
+                step = delta
+            if (rank != first + stop - i or step <= 0 or delta != step * (stop - i)
+                    or view.shape != dst.shape or view.stride() != dst.stride()):
+                break
+            stop += 1
+        count = stop - i
+        run = dst if count == 1 else dst.as_strided((count, *dst.shape), (step, *dst.stride()))
+        run.copy_(block.narrow(0, first, count).view_as(run))
+        i = stop
+
+
 def _boundary_transfers(out, middle):
     """Move independent RDMA reads and terminal gradient folds across the stack."""
     early, late = set(), set()
@@ -908,13 +930,21 @@ class Stack(Executor):
         dist.all_gather_into_tensor(received, send, group=self.pgs[members])
         blocks = received.view(len(members), -1).split(lengths, dim=1)
         for k, block in zip(group, blocks, strict=True):
+            targets = defaultdict(list)
             for j in nodes[k]["tasks"]:
                 mv = tasks[j]
                 if mv.dst != rank or (part := self._received(j)) is None:
                     continue
                 t, box = mv.tensor, self.rp.reads[j][0][1]
-                value = block[members.index(mv.src)].view(self.dense_shape(t, box))
-                self.write(self.L.tile(rank, t, part), part, self.restrict(t, value, box, part))
+                row = members.index(mv.src)
+                tile = self.L.tile(rank, t, part)
+                if part == box and (dst := self.view(tile, rank, part)) is not None:
+                    targets[id(tile)].append((row, dst))
+                else:
+                    value = block[row].view(self.dense_shape(t, box))
+                    self.write(tile, part, self.restrict(t, value, box, part))
+            for rows in targets.values():
+                _deliver_shards(block, rows)
 
     def _products(self, js):
         packed = {}
