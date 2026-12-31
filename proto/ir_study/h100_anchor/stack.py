@@ -897,6 +897,15 @@ class Stack(Executor):
         """Release lookahead on the spare stream only after preceding data copies are ready."""
         future = {**streams, "copy": self.signal_stream}
         for engine, k in order:
+            if engine == "efa" and k in self.fetches and self.rma is not None:
+                # Keep both waves for a given pair on one stream so reusing
+                # alternating NVSHMEM slots preserves the original peer order.
+                leader = self.exchange_batches[k][0] if k in self.exchange_batches else k
+                if leader in self.rma.slots and len(self.s1["nodes"][leader]["res"]) == 2:
+                    if self.deps[k] or self.consumers.get(k):
+                        raise ValueError("dependent parameter exchange")
+                    super()._submit([(engine, k)], {engine: self.fetch_stream}, nvtx)
+                    continue
             if k in self.grad_queue:
                 # A separate queue must acquire even same-engine producer events.
                 super()._submit([("gradient", k)], {"gradient": self.grad_stream}, nvtx)
@@ -1253,6 +1262,7 @@ class Stack(Executor):
             if self.efa_stream is not None:
                 if self.rma is not None:
                     # Complete all NBI reads before the next window can reuse send slots.
+                    self.efa_stream.wait_stream(fetch)
                     self.rma.lib.quiet(self.efa_stream.cuda_stream)
                 comp.wait_stream(self.efa_stream)
             comp.wait_stream(self.copy_stream)
