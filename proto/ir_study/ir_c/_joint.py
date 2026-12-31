@@ -14,7 +14,7 @@ from proto.ir_study.common.topology import collective_time, p2p_time, pair_price
 from proto.ir_study.common.plan import Compute, Move
 from proto.ir_study.h100_anchor.execute import axis_map, ivs, project
 from proto.ir_study.h100_anchor.plans import report_json
-from proto.ir_study.h100_anchor.stack import Stack, _direct_exchanges, _fill_gaps, _gradient_nodes, _reuse
+from proto.ir_study.h100_anchor.stack import Stack, _direct_exchanges, _direct_gathers, _fill_gaps, _gradient_nodes, _reuse
 from proto.ir_study.ir_c._queues import _decode, _endpoints, _phase
 
 
@@ -60,7 +60,9 @@ def _physical(run, phases, loads, layers):
             return 0.
         return sum(stream(2 * g.tensors[t].esize * prod(n for _, _, n in combo)) for combo in product(*maps))
 
-    for node in nodes:
+    retained, fixed = _reuse(executor, layers)
+    direct_gathers = _direct_gathers(executor, retained)
+    for k, node in enumerate(nodes):
         if node.kind != "nccl":
             continue
         # Overlap a host-local group with EFA, without changing the serialized plan.
@@ -73,14 +75,15 @@ def _physical(run, phases, loads, layers):
             # The unbundled exchange packs even a single remote send into ordinary CUDA storage.
             node.dur += stream(2 * run._wire(node))
         if node.name.startswith("nccl:all-gather ") and first.tensor in run.case.params:
-            # A lookahead receiver is double-buffered and cannot alias the permanent send buffer.
-            scatter = Counter()
-            for j in node.tasks:
-                mv = run.tasks[j]
-                scatter[mv.dst] += stream(2 * cost.nbytes(g, mv.tensor, mv.box))
             held = run._wire(node) * n / (n - 1)
             members = tuple(d for _, d in node.res)
-            node.dur = collective_time(blocks.m, "all_gather", round(held), members) + max(scatter.values())
+            node.dur = collective_time(blocks.m, "all_gather", round(held), members)
+            if k not in direct_gathers:
+                scatter = Counter()
+                for j in node.tasks:
+                    mv = run.tasks[j]
+                    scatter[mv.dst] += stream(2 * cost.nbytes(g, mv.tensor, mv.box))
+                node.dur += max(scatter.values())
 
     private = dict(_direct_exchanges(executor)) if remote(range(world)) else {}
     for k, direct in private.items():
@@ -116,7 +119,6 @@ def _physical(run, phases, loads, layers):
             node.dur += sum(stream(2 * size) for size in packs.get(k, ()))
     for k, count in executor._flag_launches().items():
         nodes[k].dur += count * blocks.launch
-    retained, fixed = _reuse(executor, layers)
     if retained:
         loads[1] = {k for k in loads[1] if run.tasks[nodes[k].tasks[0]].tensor not in retained}
     for k in fixed:

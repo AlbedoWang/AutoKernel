@@ -10,12 +10,12 @@ from types import SimpleNamespace
 
 from autokernel.mesh.ir import Illegal
 from proto.ir_study.common import cost
-from proto.ir_study.common.cases import WORLD, leaves
+from proto.ir_study.common.cases import WORLD, _frozen_matrices, leaves
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.common.topology import remote
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
-from proto.ir_study.ir_c._neighborhood import (_coarser, _gradient_owners, _joins, _layouts, _lift, _rotations,
-                                               _storage, _subsets, _sums, _tiles)
+from proto.ir_study.ir_c._neighborhood import (_coarser, _gather_layout, _gradient_owners, _joins, _layouts, _lift,
+                                               _rotations, _storage, _subsets, _sums, _tiles)
 from proto.ir_study.ir_c._queues import _endpoints, _ready_order
 from proto.ir_study.ir_c.coarsen import _reduction_partitions, macro_program
 from proto.ir_study.ir_c.ir import is_spatial, timed
@@ -231,7 +231,7 @@ def _locality_starts(space):
                 and all(d.axis == split and not d.zigzag for d in o.digits)]
         if opts:
             aligned[macro.name] = opts
-    if aligned:
+    if aligned and _frozen_matrices(space.case):
         print("boundary-aligned parameters", sorted(aligned), flush=True)
         yield from projected(aligned)
 
@@ -314,8 +314,10 @@ def _shortlist(space, layers, boundary, width):
             result.extend([p for p in ranked if frontier[p][2] == group][:limit])
         return result
 
+    frozen = distributed and _frozen_matrices(space.case)
+
     def consider(proposals, parent=None):
-        if distributed:
+        if frozen:
             proposals = (_gradient_owners(space.case, p) for p in proposals)
         batch = list(dict.fromkeys(p for p in proposals if p not in seen))
         seen.update(batch)
@@ -356,6 +358,8 @@ def _shortlist(space, layers, boundary, width):
             print("seed", index, "duplicate", seed in seen or seed in pending, flush=True)
             if seed not in seen and seed not in pending:
                 pending[seed] = None
+                if frozen:
+                    pending[_gather_layout(space, seed, frozen)] = None
                 pending.update(dict.fromkeys(_tiles(moves, seed)))
                 if remote(range(math.prod(moves.dims.values()))):
                     pending.update(dict.fromkeys(_sums(space, seed)))

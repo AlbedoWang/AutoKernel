@@ -8,9 +8,9 @@ from collections import Counter, defaultdict
 import torch
 import torch.distributed as dist
 
-from proto.ir_study.common.cases import leaves
-from proto.ir_study.common.cost import Node, nbytes, schedule
-from proto.ir_study.common.plan import Compute, Move
+from proto.ir_study.common.cases import _frozen_matrices, leaves
+from proto.ir_study.common.cost import Node, _rank_blocks, nbytes, schedule
+from proto.ir_study.common.plan import Box, Compute, Move
 from proto.ir_study.common.topology import remote
 from proto.ir_study.h100_anchor.execute import (
     WAIT_VALUE_32, WRITE_VALUE_32, Executor, intersect, ivs, make_box, mem_ops, merge_ivs, project,
@@ -221,12 +221,54 @@ def _reuse(ex, layers):
     return names, fixed
 
 
+def _direct_gathers(ex, retained):
+    """Full, rank-ordered parameter gathers with an exclusive phase receiver.
+
+    Every reader must depend on the same gather, including readers of the
+    local shard. Otherwise the local prefetch cannot be removed.
+    """
+    if not retained:
+        return {}
+    frozen = _frozen_matrices(ex.case) & retained
+    if not frozen:
+        return {}
+    ranks, tasks, nodes = tuple(range(ex.world)), ex.plan.tasks, ex.s1["nodes"]
+    direct = {}
+    for k in ex.fetch_phase[0] & ex.fetch_phase[1]:
+        node = nodes[k]
+        if len(node["res"]) != ex.world or not node["name"].startswith("nccl:all-gather "):
+            continue
+        moves = [tasks[j] for j in node["tasks"]]
+        t = moves[0].tensor
+        if t not in frozen or len(moves) != ex.world * (ex.world - 1):
+            continue
+        parts = dict(ex.plan.inputs[t])
+        if (set(parts) != set(ranks) or len(parts) != len(ex.plan.inputs[t])
+                or not _rank_blocks(ex.g, t, [parts[d] for d in ranks])
+                or any(nbytes(ex.g, t, b) * ex.world != nbytes(ex.g, t, Box()) for b in parts.values())):
+            continue
+        if (any(m.tensor != t or m.src == m.dst or m.box != parts[m.src] for m in moves)
+                or len({(m.src, m.dst) for m in moves}) != len(moves)):
+            continue
+        # Each layer has a distinct, dense receiver which is retained through backward.
+        for j, task in enumerate(tasks):
+            if not isinstance(task, Compute):
+                continue
+            op = ex.g.op_by_name(task.op)
+            if t in op.inputs and (k not in nodes[ex.node_of[j]]["deps"]
+                                   or project(ex.g, op, task.region, t) != Box()):
+                break
+        else:
+            direct[k] = t
+    return direct
+
+
 def _gather_batches(ex, order):
     """Group complete, equal-shard weight gathers in steady-state lookahead order."""
     batches = defaultdict(list)
     tasks = ex.plan.tasks
     for engine, k in order:
-        if engine != "efa" or k not in ex.fetch_phase[0]:
+        if engine != "efa" or k not in ex.fetch_phase[0] or k in ex.direct_gathers:
             continue
         node = ex.s1["nodes"][k]
         members = tuple(sorted(d for _, d in node["res"]))
@@ -633,6 +675,9 @@ class Stack(Executor):
                 self.rma = Exchanges(self.rank, self.world, len(arenas), slots, size, permutations)
         exchanges = dict(_direct_exchanges(self)) if remote(range(self.world)) else {}
         self._receivers(exchanges)
+        self.direct_gathers = _direct_gathers(self, self.retained)
+        if self.direct_gathers:
+            self.own[0] = [p for p in self.own[0] if p[0].tensor not in self.direct_gathers.values()]
         gradients = _gradient_nodes(self, exchanges)
         for k in gradients:
             nodes[k] = dict(nodes[k], res=[("gradient", d) for _, d in nodes[k]["res"]])
@@ -939,6 +984,13 @@ class Stack(Executor):
         if not remote(range(self.world)):
             return super().run_node(k)
         js = self.s1["nodes"][k]["tasks"]
+        if k in self.direct_gathers:
+            t = self.direct_gathers[k]
+            box = self._edge(t, self.plan.inputs)
+            src = self.read(self.static.tile(self.rank, t, box), self.rank, box)
+            dst = self.tensor(self.L.tile(self.rank, t, Box()), self.rank)
+            dist.all_gather_into_tensor(dst.view(-1), src.view(-1), group=self.pgs[tuple(range(self.world))])
+            return
         if k in self.exchange_batches:
             # Cold-start fetch order may differ from steady-state lookahead.
             k, js = self.exchange_batches[k]

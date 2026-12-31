@@ -10,6 +10,7 @@ import torch
 from autokernel.kernel.expr import Binary, Tensor
 from proto.ir_study.common import cost
 from proto.ir_study.common.builders import project
+from proto.ir_study.common.cases import _frozen_matrices
 from proto.ir_study.common.plan import Compute, Merge
 from proto.ir_study.common.topology import collective_time, remote
 from proto.ir_study.ir_c._neighborhood import _lift
@@ -145,7 +146,7 @@ def _edits(run, rp, shapes, ids, group):
             m, n, k = (sum(v) if i == axis else v[0] for i, v in enumerate(dims))
             secs = bl.tab.gemm(m, n, k, b_layout="NK_transpose") if axis == 1 else None
             # Match the standalone leaf for thin contractions outside the layout grid.
-            if secs is None and min(m, n) < 16:
+            if secs is None and min(m, n) < 16 and _frozen_matrices(run.case):
                 secs = cost.stream_time(machine, 2 * (m*k + n*k + m*n)) + bl.launch
             if secs is None:
                 secs = bl.tab.gemm(m, n, k)
@@ -410,18 +411,21 @@ def packed_candidates(owners, layers, boundary, width):
     from proto.ir_study.ir_c._refine import _partitioned
 
     programs = list(owners.values())
-    # A transport change or a packing edit does not change the logical
-    # program. Keep its best realization first, then fill spare slots by score.
-    groups = defaultdict(list)
-    seen = set()
-    for score, i, key, trial in sorted(ranked):
+    # With separate frozen and trainable paths many packing edits can
+    # represent the same program. Reserve room for different partitions.
+    ranked.sort()
+    if _frozen_matrices(ranked[0][-1].case):
+        first, rest, seen = [], [], set()
+        for row in ranked:
+            owner = programs[row[1]], _shared_scatters(row[-1], packed=True)
+            (rest if owner in seen else first).append(row)
+            seen.add(owner)
+        ranked = first + rest
+    selected, counts = {}, Counter()
+    for score, i, key, trial in ranked:
         group = _partitioned(trial.g, programs[i]), _shared_scatters(trial, packed=True)
-        owner = group, programs[i]
-        groups[group].append((owner in seen, score, i, key, trial))
-        seen.add(owner)
-    selected = {}
-    for group, rows in groups.items():
-        for _, score, i, key, trial in sorted(rows)[:width]:
+        if counts[group] < width:
+            counts[group] += 1
             selected[trial] = programs[i]
             print("packed", score, "partitioned", group, "owner", i, "edits", key, flush=True)
     return selected
