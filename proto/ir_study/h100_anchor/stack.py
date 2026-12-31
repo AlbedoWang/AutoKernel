@@ -354,19 +354,24 @@ class Stack(Executor):
 
     def storage_pool(self, symm, count):
         self._cut()
+        self.saved = {}
+        cursor = Counter()
         required = set(self.plan.inputs) | set(self.plan.outputs)
         for i in range(len(self.plan.tasks)):
             if not self.phase.get(self.node_of[i]):
                 continue
             for p, _ in self.rp.reads[i]:
                 if p.maker is not None and self.phase.get(self.node_of[p.maker]) is False:
-                    if p.cov is not None:
-                        raise ValueError("partial across phases")
-                    required.add(p.tensor)
-        # Every rank uses the same local offsets as all its peers. Partial state
-        # and nonescaping tiles can remain in the phase-local original arena.
-        self.saved = {}
-        cursor = Counter()
+                    if p.cov is None:
+                        required.add(p.tensor)
+                    else:
+                        # A partial can feed a deferred merge. Its accumulator may
+                        # also be shared by several in-place stages of that merge.
+                        for tile in p.buf:
+                            if id(tile) not in self.saved:
+                                self.saved[id(tile)] = cursor[p.dev]
+                                cursor[p.dev] += (tile.nbytes + 255) // 256 * 256
+        # Every rank uses the same local offsets as all its peers.
         self.owned = []
         for (d,t),tiles in sorted(self.L.tiles.items()):
             if t in required:
@@ -567,6 +572,11 @@ class Stack(Executor):
             send = [j for j in js if self.plan.tasks[j].src == r]
             recv = [j for j in js if self.plan.tasks[j].dst == r]
             tiles = [self.rp.writes[j][0].buf[0] for j in recv]
+            if self.temporary is not None:
+                if any(id(tile) in self.saved for tile in tiles):
+                    continue
+                if direct and id(self.rp.reads[send[0]][0][0].buf[0]) in self.saved:
+                    direct = False
             lengths = [math.prod(t.shape) for t in tiles]
             rma = self.rma is not None and k in self.rma.slots
             if rma:
