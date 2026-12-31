@@ -211,8 +211,8 @@ def _reuse(ex, layers):
     fwd, bwd = ex.fetch_phase
     shared = {t for k in fwd & bwd for t in transfers.get(k, ())}
     names = shared.difference(ex.plan.tasks[j].tensor for k in fwd ^ bwd for j in nodes[k]["tasks"])
-    # Keep the forward receiver when it covers every backward read on its rank.
-    reads = [defaultdict(lambda: defaultdict(set)) for _ in range(2)]
+    # Matching reads and transfer sets imply identical packed receivers on every rank.
+    reads = [defaultdict(set), defaultdict(set)]
     saved, _, live = _cross_phase(ex)
     for i, task in enumerate(ex.plan.tasks):
         side = ex.phase.get(ex.node_of[i])
@@ -220,15 +220,11 @@ def _reuse(ex, layers):
             continue
         for p, box in ex.rp.reads[i]:
             if p.tensor in shared and isinstance(task, Compute):
-                reads[side][p.tensor][task.dev].add(box)
+                reads[side][p.tensor].add((task.dev, box))
 
     # A backward-only fetch can subsume the part of a forward exchange
     # referenced by the backward graph. Drop only whole redundant launches.
     from proto.ir_study.common.builders import covers
-    def supplied_all(t, supplied):
-        return reads[1][t] and all(box in supplied[d] or covers(ex.g, supplied[d], box)
-                                   for d, boxes in reads[1][t].items() for box in boxes)
-
     fresh = defaultdict(lambda: defaultdict(list))
     for k in bwd - fwd:
         for j in nodes[k]["tasks"]:
@@ -239,10 +235,10 @@ def _reuse(ex, layers):
     for t, supplied in fresh.items():
         for d, box in ex.plan.inputs[t]:
             supplied[d].append(box)
-        if supplied_all(t, supplied):
+        if reads[1][t] and all(covers(ex.g, supplied[d], box) for d, box in reads[1][t]):
             redundant.add(t)
     bwd.difference_update(k for k in fwd & bwd if k in transfers and transfers[k] <= redundant)
-    names = {t for t in names if supplied_all(t, reads[0][t])}
+    names = {t for t in names if reads[0][t] and reads[0][t] == reads[1][t]}
     # A packed collective can be elided only as a whole on every rank.
     before = None
     while names != before:
@@ -417,7 +413,6 @@ class Stack(Executor):
 
     temporary = None
     head = None
-    retained = frozenset()
 
     def storage_pool(self, symm, count):
         self._cut()
@@ -564,9 +559,6 @@ class Stack(Executor):
                     box = project(self.g, op, task.region, t)
                     reads[id(self.L.tile(r, t, box))].append(box)
             for t in self.case.params:
-                if side and t in self.retained:
-                    layout.tiles[r, t] = self.layouts[0].tiles[r, t]
-                    continue
                 targets = []
                 for src in self.L.tiles[r, t]:
                     if id(src) not in incoming:
