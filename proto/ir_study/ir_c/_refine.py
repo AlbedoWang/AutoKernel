@@ -340,14 +340,17 @@ def _shortlist(space, layers, boundary, width):
             result.extend([p for p in ranked if frontier[p][2] == group][:limit])
         return result
 
-    def consider(proposals, parent=None):
+    def submit(proposals, parent=None):
         if distributed:
             proposals = (variant for p in proposals for variant in (p, _gradient_owners(space.case, p)))
         batch = list(dict.fromkeys(p for p in proposals if p not in seen))
         seen.update(batch)
         program, prior = parent if parent is not None else (None, None)
         evaluate = partial(_trial, trial_space, prior, program, layers=layers, boundary=boundary)
-        for proposal, result in zip(batch, pool.map(evaluate, batch), strict=True):
+        return zip(batch, pool.map(evaluate, batch), strict=True)
+
+    def consider(trials):
+        for proposal, result in trials:
             if result is not None:
                 tiles = [(f.op, d.axis, d.n, d.shift) for f in proposal.families for _, d in timed(f.digits)]
                 print("priced", result[0], result[2], len(tiles), tiles, flush=True)
@@ -392,19 +395,24 @@ def _shortlist(space, layers, boundary, width):
                 pending.update(dict.fromkeys(_rotations(moves, seed)))
             # The distributed seeds are independent. Avoid draining the worker pool at each batch.
             if (not distributed and len(pending) >= 2 * workers) or index + 1 == len(starts):
-                consider(pending)
+                consider(submit(pending))
                 pending.clear()
                 print("spatial", index, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
 
         for expand, args in ((_layouts, (moves,)), (_storage, (space.case, space.mesh)), (_replicas, (space,)),
                              (_coarser, (space.case, space.mesh)), (_sums, (space,)), (_joins, (space.case,))):
             parents = [(p, frontier[p][1]) for p in best(2)]
-            for program, run in parents:
-                consider(expand(*args, program), (program, run))
+            # The parent set is fixed for a whole round. Submit all its batches
+            # before draining in order, preserving deduplication and tie breaks.
+            jobs = [submit(expand(*args, program), (program, run)) for program, run in parents]
+            for trials in jobs:
+                consider(trials)
             print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
         if remote(range(math.prod(moves.dims.values()))):
-            for program, parent in [(p, frontier[p][1]) for p in best(2)]:
-                consider(_tiles(moves, program, parent), (program, parent))
+            parents = [(p, frontier[p][1]) for p in best(2)]
+            jobs = [submit(_tiles(moves, program, run), (program, run)) for program, run in parents]
+            for trials in jobs:
+                consider(trials)
             print("subgroup tiles", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
     _log_search("generated", seen)
     _log_search("scored", initial)
