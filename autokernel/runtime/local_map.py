@@ -1,14 +1,14 @@
 """Opaque local functions (op kind `local_map`, mesh/ir.py), as PyTorch's local_map: a library function that runs on each
 unit's shards; the search sees only the shard axes it declares (spec['shard_axes']) and the layouts they project to.
 Each function supplies a reference on full tensors (the single-GPU reference, tools/check_ops), the local call on a
-unit's shards, and a price model.  The traced models' front end (workloads/aten.py) emits `view`, `stack` and `index`."""
+unit's shards, and a price model.  The traced models' front end (compiler/aten.py) emits `view`, `stack` and `index`."""
 from __future__ import annotations
 
 import torch
 
 
 def _view(g, op, x, local):
-    """the layout change a traced view needs (workloads/aten.py: a view that splits or merges an axis that must stay one
+    """the layout change a traced view needs (compiler/aten.py: a view that splits or merges an axis that must stay one
     axis): the input's stored leaves (spec src), read in the view's leaf order (spec perm), as the output's dimensions
     (spec shape); a shard axis (a leading dimension passed through) at its local size"""
     sp = op.spec
@@ -35,12 +35,12 @@ def _put_local(op, out, y):
 
 
 def stack_run(g, op, ins, out, meta=None):
-    """torch.stack of the inputs (each in its stored order) at the output dimension spec['dim'] (workloads/aten.py)"""
+    """torch.stack of the inputs (each in its stored order) at the output dimension spec['dim'] (compiler/aten.py)"""
     return _put_local(op, out, torch.stack([ins[t] for t in op.inputs], dim=op.spec["dim"]))
 
 
 def index_run(g, op, ins, out, meta=None):
-    """x[..., i1, i2, ...]: the index tensors (inputs 1..) on x's dimensions from spec['first'] (workloads/aten.py)"""
+    """x[..., i1, i2, ...]: the index tensors (inputs 1..) on x's dimensions from spec['first'] (compiler/aten.py)"""
     from autokernel.runtime.lib import _disjoint
 
     x = ins[op.inputs[0]]

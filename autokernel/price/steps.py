@@ -16,7 +16,7 @@ What differs between programs is only what the parameters say:
                   (NVLink multicast: a reduce-load or a store into every peer, done by the kernel itself)
   fixed           barriers and in-kernel waits derived from how the program's buffers are written and read
 Piece times come from the machine's movers and memories (price/hw.py), each measured by a standalone probe
-(autokernel/probes)."""
+(tools/profiling)."""
 from __future__ import annotations
 
 from autokernel.price.transfer import mover_time
@@ -25,7 +25,7 @@ from autokernel.price.transfer import mover_time
 
 def _overlapped(m, body, pulled):
     """a kernel's own streaming and its loads from the peers, in flight together: each slowed by the other as the
-    contention probe measures an HBM stream next to a full-grid SM pull (autokernel/probes/contention.py)"""
+    contention probe measures an HBM stream next to a full-grid SM pull (tools/profiling/contention.py)"""
     if not body or not pulled:
         return body + pulled
     return max(body * m.gamma("hbm_528", "sm_pull_132"), pulled * m.gamma("sm_pull_132", "hbm_528"))
@@ -244,7 +244,7 @@ def hook_time(kinds, t_body, m, W=2, gathered_bytes=0, partial_bytes=0, out_full
     if mc_run:
         # the kernel's multicast reduce-loads / stores come in contiguous runs of mc_run bytes (its tile along the
         # tensor's storage): short runs are many small switch requests -- the same bytes at a fraction of the rate
-        # (each mover's run threshold: autokernel/probes/multicast.py)
+        # (each mover's run threshold: tools/profiling/multicast.py)
         mc_bytes *= max(1.0, m.movers["mc_reduce"].run / mc_run)
         mcst_bytes *= max(1.0, m.movers["mc_store"].run / mc_run)
     if "staged_wait" in kinds:
@@ -267,7 +267,7 @@ def hook_time(kinds, t_body, m, W=2, gathered_bytes=0, partial_bytes=0, out_full
         if lamport_geometry and partial_bytes and W > 1:
             active_ctas, workers = lamport_geometry
             remote = (W - 1) * partial_bytes
-            # One exchange round (autokernel/probes/lamport.py, the model fitted to its measurements): each T4 worker
+            # One exchange round (tools/profiling/lamport.py, the model fitted to its measurements): each T4 worker
             # issues one 16-byte vector to each peer; the SMs executing the mover then read the incoming slots, sum and
             # re-arm them; the round's fixed cost grows with the CTAs it spans.
             inflight = min(remote, (W - 1) * active_ctas * workers * 16)

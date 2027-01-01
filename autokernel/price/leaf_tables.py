@@ -134,7 +134,7 @@ _STREAM = {}
 
 def stream_bw(m, traffic):
     """bytes / s a library streaming kernel reaches moving `traffic` bytes (read + write) through HBM: the contiguous
-    torch copy_ table of the machine (autokernel/probes/libtables.py, cold L2: a copy of n bytes moves 2n), its own
+    torch copy_ table of the machine (tools/profiling/libtables.py, cold L2: a copy of n bytes moves 2n), its own
     graph node removed, interpolated log-log over the traffic; the largest measurement's rate beyond it"""
     host = m.name.split("x")[0]
     if host not in _STREAM:
@@ -163,7 +163,7 @@ _ATTN_DECODE = {}
 
 def attention_decode_time(m, impl, batch, q_heads, kv_heads, dim, keys, lse=True):
     """seconds of one library decode-attention call (one query per request over a KV cache of `keys` positions per
-    request, cold L2) from the machine's table (autokernel/probes/attention_tables.py): exact in the heads and the head
+    request, cold L2) from the machine's table (tools/profiling/attention_tables.py): exact in the heads and the head
     dim, interpolated log-log over the batch and the keys inside the measured grid; None outside it"""
     host = m.name.split("x")[0]
     if host not in _ATTN_DECODE:

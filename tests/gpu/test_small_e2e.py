@@ -24,7 +24,7 @@ def _torchrun(module, *args, timeout=3600):
 
 def test_every_task_and_transfer(tmp_path):
     rows = tmp_path / "rows.jsonl"
-    r = _torchrun("autokernel.tools.check_ops", "--plan", PLAN, "--out", str(rows))
+    r = _torchrun("tools.check_ops", "--plan", PLAN, "--out", str(rows))
     assert r.returncode == 0 and "PASS" in r.stdout, r.stdout[-4000:] + r.stderr[-4000:]
     record = json.loads(rows.read_text().splitlines()[-1])
     # a task that only writes the cache (a library index_copy_ or a generated point store on its own) copies the value
@@ -37,5 +37,5 @@ def test_every_task_and_transfer(tmp_path):
 
 def test_whole_step_against_the_reference(tmp_path):
     out = tmp_path / "run.jsonl"
-    r = _torchrun("autokernel.tools.run", "--plan", PLAN, "--out", str(out))
+    r = _torchrun("tools.run", "--plan", PLAN, "--out", str(out))
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-4000:]

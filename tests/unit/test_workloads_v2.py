@@ -16,7 +16,7 @@ import torch
 
 from autokernel.kernel.expr import Cast, struct_key, walk
 from autokernel.mesh.ir import Unsupported
-from autokernel.workloads.registry import model_workload, workload
+from workloads.registry import model_workload, workload
 
 SMALL = dict(hidden_size=256, num_attention_heads=16, num_key_value_heads=16, q_lora_rank=64, kv_lora_rank=32,
              qk_rope_head_dim=16, qk_nope_head_dim=32, v_head_dim=32, intermediate_size=512, max_position_embeddings=64)
@@ -114,7 +114,7 @@ def test_check_ops_reference_by_numerics_version():
     by their fan-in), stored at their declared dtypes; v2 upcasts them to fp64 as check_ops does"""
     from autokernel.runtime import lib
     from autokernel.runtime.expression import TORCH_DT
-    from autokernel.tools.check_ops import V2_TOL, _reference_op, _rel
+    from tools.check_ops import V2_TOL, _reference_op, _rel
 
     out = {}
     for version in (1, 2):

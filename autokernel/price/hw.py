@@ -99,7 +99,7 @@ class GPULevel:
     regs_sm: int
     l2_bytes: int
     hbm_bytes: int
-    l2_usable_frac: float       # the share of l2_bytes a re-read working set stays resident in (autokernel/probes/l2.py)
+    l2_usable_frac: float       # the share of l2_bytes a re-read working set stays resident in (tools/profiling/l2.py)
     compute: dict               # FLOP/s or op/s: tc (bf16 dense), ew (fp32 elementwise), sfu
     iter_latency: float         # s, serial loop-iteration floor inside a CTA
     launch: dict                # s: eager (per launch, host-bound), graph (per node), event_hop

@@ -17,8 +17,8 @@ from autokernel.mesh.ir import Tiling
 from autokernel.price.leaf import op_time
 from autokernel.price.machine import load
 from autokernel.runtime.dispatch import attention_roles, library_op
-from autokernel.workloads.registry import workload
-from proto.ir_study.common.cases import CONFIGS
+from workloads.registry import workload
+from workloads.cases import CONFIGS
 
 pytestmark = pytest.mark.slow
 

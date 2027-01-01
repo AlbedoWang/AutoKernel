@@ -16,14 +16,14 @@ VERSION = "autokernel-1"            # part of every build cache key
 
 
 def nvcc():
-    for c in (os.environ.get("CUDA_HOME", "") + "/bin/nvcc", "/home/kaijian/cuda-12.8/bin/nvcc", shutil.which("nvcc") or ""):
+    for c in (os.environ.get("CUDA_HOME", "") + "/bin/nvcc", shutil.which("nvcc") or ""):
         if c and os.path.exists(c):
             return c
     raise FileNotFoundError("nvcc not found (set CUDA_HOME)")
 
 
 def find_cutlass():
-    for c in (os.environ.get("AK_CUTLASS", ""), os.path.expanduser("~/baselines/mirage/deps/cutlass/include"),
+    for c in (os.environ.get("AK_CUTLASS", ""),
               os.path.expanduser("~/.cache/autokernel/cutlass/include")):
         if c and os.path.exists(os.path.join(c, "cutlass", "version.h")):
             return c

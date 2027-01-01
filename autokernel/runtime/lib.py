@@ -227,7 +227,7 @@ def _id_positions(vid, ids, pieces=None, total=None):
 def _id_pieces(g, op, meta):
     """(pieces, total): the global ranges [(lo, hi)] (storage order) of the ids this unit's tile of an id-matching op's
     id list holds (embed, pick, embed_dw: its last input) and the list's length, when the graph declares that list an
-    arange (int_init, workloads/aten.py / head_tail.py; the looked-up ids are then valid rows, in [0, total)) and the
+    arange (int_init, compiler/aten.py / head_tail.py; the looked-up ids are then valid rows, in [0, total)) and the
     tile holds it in block or zigzag pieces: its region from the interpreter's operand layout (meta["id_region"]) or a
     serial step's regions (meta["regions"]); (None, None) otherwise (the sort)"""
     meta, vid = meta or {}, op.inputs[-1]

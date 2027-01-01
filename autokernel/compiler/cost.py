@@ -5,7 +5,7 @@ for ranking plans.
 
 Compute (a task: one block of one op; Blocks.compute)
   IR-0's price of the op on its block, replicated, on a copy of the graph whose axes have the block's extents
-  (tools/check_ops.sliced_graph; a graph axis operands read as several op axes of different extents -- attention keys
+  (mesh/shapes.sliced_graph; a graph axis operands read as several op axes of different extents -- attention keys
   stored on the query axis -- is left whole and those op axes are cut over mesh dims instead: Blocks._tiling):
   price/leaf.op_time (leaf.py:259-314: an exact measured row of that local shape, else max(op_model, the
   launch floor); an op several library implementations can run (runtime/dispatch.capable_impls): the cheapest of
@@ -17,7 +17,7 @@ Compute (a task: one block of one op; Blocks.compute)
   to the last query) are not cut.  When the attention runs regional library calls (serial.py:56-62) the block is priced
   as the runtime runs it (Blocks._causal): one library call per piece, its measured row in tables/<host>/
   leaf_measured.jsonl (piece_key: a diagonal piece = a causal square leaf of its rows, a full piece = a non-causal rows
-  x keys leaf, heads and head dims from the block; the H100 rows from h100_anchor/calib_micro.py), else the roofline
+  x keys leaf, heads and head dims from the block; the H100 rows from tools/profiling/calibration.py), else the roofline
   line (_piece_compute, default misses counted in Blocks.fallback). Around the calls count the runtime's own kernels:
   a block cutting neither sequence axis and writing values is the batched call (runtime/lib._attention_batched) + the
   copy of each live output into the plan's buffer (_put; an unread statistic is omitted, runtime/interp); any other
@@ -91,7 +91,7 @@ from autokernel.price.leaf import (_victim, _attention_bwd_passes, _attention_ou
 from autokernel.price.leaf_tables import stream_time
 from autokernel.price.serial import visible_pairs
 from autokernel.runtime.dispatch import _attention_interval_pieces, _window_pieces, attention_roles, capable_impls, dispatch, library_op
-from autokernel.tools.check_ops import sliced_graph
+from autokernel.mesh.shapes import sliced_graph
 from autokernel.compiler.ir.geometry import (_axes, _causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box,
                                             needed, project, union_box, union_cov)
 from autokernel.compiler.frontend import Region
@@ -197,7 +197,7 @@ class Blocks:
 
     def _tiling(self, op, ext, skip=()):
         """(graph, Tiling) whose local shape of op is the block's, `skip`'s axes left whole: a copy of the graph with
-        every restricted axis sliced to the block's extent (tools/check_ops.sliced_graph), but a graph axis operands
+        every restricted axis sliced to the block's extent (mesh/shapes.sliced_graph), but a graph axis operands
         read under several op axes of different extents (a rename: attention keys stored on the query axis): those op
         axes are cut over mesh dims of their own instead, IR-0's layouts carrying the rename"""
         g, req = self.g, defaultdict(set)                   # graph axis -> the op axes whose extent it must have
@@ -494,7 +494,7 @@ def ce_copies(g, t, box):
     """the copy-engine copies of box of tensor t in the tensor's dense storage layout (leaf axes): [(row bytes,
     rows)] -- per combination of the box's intervals on axes cut into several, the innermost run it holds
     contiguously as the row, the outer axes merged where they nest (the inner one whole), the longest of them as the
-    rows, one copy per index of the others (the harness's copy decomposition, h100_anchor/execute.ce_blocks)"""
+    rows, one copy per index of the others (the harness's copy decomposition, runtime/executor.ce_blocks)"""
     es = g.tensors[t].esize
     axes = leaves(g, t)
     sizes = [g.axes[a].size for a in axes]

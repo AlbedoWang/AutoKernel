@@ -22,7 +22,7 @@ WORKLOAD = dict(kind="torch", model="llama_decode", L=2, batch=2, mesh=[8], conf
 def problem():
     from autokernel.price import machine as PM
     from autokernel.search.problem import build
-    from autokernel.workloads.registry import workload
+    from workloads.registry import workload
 
     g, kw = workload(WORKLOAD)
     m, tab = PM.load("h100x8")

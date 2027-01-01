@@ -5,17 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "autokernel"
 version = "1.0.0"
-description = "Joint search of distributed parallel strategies and GPU kernels"
+description = "Block-based compilation and scheduling for distributed tensor programs"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy"]
 
 [project.optional-dependencies]
-solver = ["gurobipy"]            # tools/solve.py (MILP)
-gpu = ["torch", "triton"]        # runtime/, tools/run.py, tests/gpu
+solver = ["gurobipy", "torch"]
+gpu = ["torch", "triton"]
 test = ["pytest"]
 
 [tool.setuptools.packages.find]
-include = ["autokernel*"]
+include = ["autokernel", "autokernel.*"]
 
 [tool.setuptools.package-data]
 autokernel = ["data/**/*", "codegen/rt/*", "codegen/skel/*"]

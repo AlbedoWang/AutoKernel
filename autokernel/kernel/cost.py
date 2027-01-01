@@ -37,7 +37,7 @@ def mma_eff(tile_n, A):
 
 def _passes(o, st, gm, l2_bytes):
     """how many times operand o streams from HBM under the tile raster order (an operand that fits in L2 is
-    read once; l2_bytes: the usable L2, gpu.l2_usable_frac of it, autokernel/probes/l2.py).  CUTLASS / triton gemm_tma raster: tiles grouped by GM along the first grid axis (rows), column-major
+    read once; l2_bytes: the usable L2, gpu.l2_usable_frac of it, tools/profiling/l2.py).  CUTLASS / triton gemm_tma raster: tiles grouped by GM along the first grid axis (rows), column-major
     inside a group; batch grid axes outermost.  A column operand (on the second grid axis only) is re-read
     once per row group; a row operand is read once (a group's row panels stay in L2); an operand on neither
     grid axis is shared by every tile (read once if its per-CTA slab fits, else once per tile)."""

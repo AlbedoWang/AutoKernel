@@ -309,7 +309,7 @@ def expr_of(g, op):
                 t = Unary("erf", x * Const(1.0 / math.sqrt(2.0)))
             e = Const(0.5) * x * (Const(1.0) + t)
         elif fn == "expr":
-            # a chain of elementwise ops as one (workloads/aten.py canonicalization): its expression over the inputs'
+            # a chain of elementwise ops as one (compiler/aten.py canonicalization): its expression over the inputs'
             # leaf axes, as kernel/expr.to_json wrote it
             from autokernel.kernel.expr import from_json, walk
             e = from_json(op.spec["expr"])[0]

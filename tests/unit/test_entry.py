@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from autokernel.mesh.ir import Unsupported
-from autokernel.workloads.registry import model_workload, workload
+from workloads.registry import model_workload, workload
 
 SMALL = dict(vocab_size=256, hidden_size=128, intermediate_size=256, num_attention_heads=16, num_key_value_heads=8,
              max_position_embeddings=64)
@@ -33,7 +33,7 @@ def test_a_model_not_traced_from_upstream_code_is_refused(d):
 
 def test_the_solver_entry_takes_no_space_switches():
     """the command line has the problem's own inputs only; a search-space switch of the deleted entries is an error"""
-    run = [sys.executable, "-m", "autokernel.tools.solve", "--model", "llama_decode", "--mesh", "8", "--out", "x.json"]
+    run = [sys.executable, "-m", "tools.solve", "--model", "llama_decode", "--mesh", "8", "--out", "x.json"]
     for switch in (["--windows", "contiguous"], ["--off", "egraph"], ["--max_window_ops", "4"], ["--mesh", "auto"]):
         r = subprocess.run(run + switch, capture_output=True, text=True)
         assert r.returncode == 2 and ("unrecognized arguments" in r.stderr or "invalid int value" in r.stderr), switch

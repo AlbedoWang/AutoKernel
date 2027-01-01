@@ -37,7 +37,7 @@ def _io_bytes(g, cand):
 
 def _landed(machine, nbytes):
     """the share of the cold -> warm read-time gap an L2 prefetch of nbytes closes (the mover's measured landing
-    table, autokernel/probes/l2.py; the last measured share beyond it)"""
+    table, tools/profiling/l2.py; the last measured share beyond it)"""
     import math
     tab = machine.movers["hbm_l2_prefetch"].landing
     if not tab or nbytes <= tab[0][0]:

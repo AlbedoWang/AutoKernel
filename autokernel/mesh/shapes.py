@@ -170,3 +170,24 @@ def accepts_storage(shape, strides, contract):
         if i:
             chunk, base = 1, old[i - 1][1]
     return j == -1
+
+
+def sliced_graph(g, x, n):
+    """the graph with axis x of size n (a composite x: its leading part shrinks; every composite axis recomputed) -- the
+    reference evaluates a slice's ops on it (runtime/lib reshapes operands by the graph's axis sizes)"""
+    import copy
+    import dataclasses
+    import math
+    g2 = copy.copy(g)
+    g2.__dict__ = {k: v for k, v in g.__dict__.items() if not k.endswith("_memo")}
+    g2.axes = dict(g.axes)
+    ax = g.axes[x]
+    if ax.parts:
+        lead, unit = ax.parts[0], ax.size // g.axes[ax.parts[0]].size
+        g2.axes[lead] = dataclasses.replace(g.axes[lead], size=n // unit)
+    else:
+        g2.axes[x] = dataclasses.replace(ax, size=n)
+    for a, v in list(g2.axes.items()):                  # (insertion order: a composite after its parts)
+        if v.parts:
+            g2.axes[a] = dataclasses.replace(v, size=math.prod(g2.axes[q].size for q in v.parts))
+    return g2

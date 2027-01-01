@@ -2,7 +2,7 @@
 
 The graph is the one the solver sees (workloads/llama_torch.py: transformers' LlamaModel traced whole -- the head, its
 decoder layers and the tail) with one layer at small sizes, under numeric semantics v1.  One layer is allowed here:
-these are unit tests of the rewrite rules (AutoKernel/CLAUDE.md hard constraint 2).
+these are unit tests of the rewrite rules.
 
 T4  kernel-level rewrite variants (kernel/rewrite.py) of a fused window keep every declared rounding point (Cast):
     the rules rewrite both sides of a Cast, never through it
@@ -12,7 +12,7 @@ from collections import Counter
 import pytest
 
 from autokernel.kernel.expr import Cast, axes_of, struct_key, walk
-from autokernel.workloads.registry import workload
+from workloads.registry import workload
 
 SMALL = dict(vocab_size=256, hidden_size=128, intermediate_size=256, num_attention_heads=16, num_key_value_heads=8,
              max_position_embeddings=64)

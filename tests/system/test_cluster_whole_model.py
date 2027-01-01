@@ -23,7 +23,7 @@ WORKLOAD = dict(kind="torch", model="llama_decode", L=8, batch=2, mesh=[8], conf
 def searched():
     from autokernel.price import machine as PM
     from autokernel.search import fusion
-    from autokernel.workloads.registry import workload
+    from workloads.registry import workload
 
     g, kw = workload(WORKLOAD)
     m, tab = PM.load("h100x8")

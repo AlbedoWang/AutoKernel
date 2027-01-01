@@ -226,7 +226,7 @@ def _head_dims(g, op):
 
 
 def _query_head_group(g, op):
-    """the query heads of a traced attention (workloads/aten.py): without GQA the shared
+    """the query heads of a traced attention (compiler/aten.py): without GQA the shared
     axes after the first (the first is the library call's batch); with GQA the query's own axes (the group: no K / V
     head carries them) and the shared axes stored in the same query dimension as they (the K / V head they repeat)"""
     seq = (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k"))
@@ -311,7 +311,7 @@ def fa3_qv_fits(g, op, machine=None):
     first key part is its value (mla_dims), with the widths FA3 takes at hopper/flash_api.cpp (c3d14b2) -- the second
     part's width (FA3's head dim) at most 64 and the shared key / value width (its value and qv width) in [256, 512]
     (:782-791, :1028-1031), both multiples of 8 (:854-856) -- all operands bf16 (FA3 takes fp16 too, :715, :788-791;
-    scripts/box_setup.sh builds it without: FLASH_ATTENTION_DISABLE_FP16), on a machine with FA3"""
+    the profiled build uses FLASH_ATTENTION_DISABLE_FP16), on a machine with FA3"""
     op = library_op(g, op)
     if op.kind != "attention" or op.spec.get("position_mask"):
         return False
@@ -329,8 +329,7 @@ def fa3_qv_fits(g, op, machine=None):
 def fa3_head_dims_fit(d, dv):
     """whether the machine's FlashAttention-3 build runs a bf16 forward of query / key head dim d and value head
     dim dv: hopper/ at c3d14b2 built with FLASH_ATTENTION_DISABLE_{BACKWARD, FP16, FP8, SM80, HDIM96, HDIM256, LOCAL,
-    PAGEDKV, SPLIT, APPENDKV, CLUSTER} (scripts/box_setup.sh; TorchTitan's binary, h100_anchor/native_baselines/
-    install_fa3_titan.sh).  hopper/flash_api.cpp: head dims multiples of 8 (:854-856), d at most 192, the largest
+    PAGEDKV, SPLIT, APPENDKV, CLUSTER}.  hopper/flash_api.cpp: head dims multiples of 8 (:854-856), d at most 192, the largest
     built (:473-490, :779-780); d == dv rounds up to a built kernel -- 64, 128 (96 is not built: 64 < d <= 96 runs
     the 128 kernel) or 192 (:258-289); d != dv only as the built pairs (:782-787): 128 < d <= 192 with
     96 < dv <= 128 (the 192 / 128 kernel, :279-287), or d <= 64 with dv <= 512 (64 / 256, 64 / 512, :260-270)"""
@@ -441,7 +440,7 @@ def leaf_dispatch(g, op, tiling):
 
 def _paged_heads_differ(g, op, tiling):
     """the paged ATen Flash call is correct only with fewer K / V heads than query heads (with as many, B >= 2, its
-    split-KV path returns wrong values: autokernel/probes/attention_tables.py correctness rows, 2026-12-02)"""
+    split-KV path returns wrong values: tools/profiling/attention_tables.py correctness rows, 2026-12-02)"""
     from autokernel.mesh.ir import local_size
     q, k = (math.prod(local_size(g, op, tiling, a) for a in attention_roles(g, op, t)[2]) for t in op.inputs[:2])
     return k < q

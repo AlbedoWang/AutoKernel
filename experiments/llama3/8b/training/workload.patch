@@ -1,9 +1,0 @@
---- a/proto/ir_study/common/models.py
-+++ b/proto/ir_study/common/models.py
-@@ -16,5 +16,5 @@
-            "llama_layer_train": {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8,
-                                                intermediate_size=512, max_position_embeddings=256),
--                                 "full": dict(hidden_size=8192, intermediate_size=28672, num_attention_heads=64,
-+                                 "full": dict(hidden_size=4096, intermediate_size=14336, num_attention_heads=32,
-                                               num_key_value_heads=8, max_position_embeddings=16384)}}
- BATCH = {"llama_prefill": 1, "deepseek_v3_prefill": 1, "deepseek_v3_decode": 8, "llama_layer_train": 1}

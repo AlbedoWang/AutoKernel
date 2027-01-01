@@ -2,7 +2,7 @@
 extract.expand builds from it, on layers traced from their upstream models (workloads/registry.py, "ends": {}): the HF
 Llama-3-8B prefill layer (numerics v1) and the HF DeepSeek-V3 layer 0, prefill and fixed-position decode (numerics v2),
 at small configs (the structure at reduced widths) and, where only structure is checked, at full size.  A single layer
-is allowed here: these are unit tests of the rewrites (AutoKernel/CLAUDE.md hard constraint 2).
+is allowed here: these are unit tests of the rewrites.
   E1  every operation of the extracted graph -- every declared op and every alternative -- evaluates in fp64 (declared
       Casts rounded, kernel/refeval.py) to its class's value, the value the declared ops give it; every resident's
       definition to its class's value
@@ -26,7 +26,7 @@ from autokernel.kernel.refeval import evaluate
 from autokernel.mesh.classify import _attention_expression
 from autokernel.mesh.extract import expand
 from autokernel.mesh.semantics import _leaf_axes
-from autokernel.workloads.registry import model_workload, workload
+from workloads.registry import model_workload, workload
 
 LLAMA = dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8, intermediate_size=512,
              max_position_embeddings=256)

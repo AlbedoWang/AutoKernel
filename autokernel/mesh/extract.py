@@ -33,10 +33,10 @@ def _op(g, name, roots, stats, phase, template=None, written=None):
     kind, spec = (None, {}) if template is None else (template.kind, dict(template.spec))
     if template is None and len(roots) == 1 and not stats and not any(isinstance(n, Reduce) for n in walk(roots.values())):
         # a contraction-free e-graph node (a point read of a packed product) is a composite elementwise op, as the
-        # importer's (workloads/aten.py): classify matches it as such when no library pattern does
+        # importer's (compiler/aten.py): classify matches it as such when no library pattern does
         kind, spec = "elementwise", {"fn": "expr"}
     if spec.get("fn") == "expr":
-        # a composite elementwise op (workloads/aten.py) is its expression: the node's, over the extracted classes
+        # a composite elementwise op (compiler/aten.py) is its expression: the node's, over the extracted classes
         from autokernel.kernel.expr import to_json
         spec["expr"] = to_json(list(roots.values()))
     rename.update(written or {})

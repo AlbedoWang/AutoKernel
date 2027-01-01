@@ -37,7 +37,7 @@ def train(layers):
 
 def structure_of(d):
     from autokernel.search.problem import structure
-    from autokernel.workloads.registry import workload
+    from workloads.registry import workload
     g, kw = workload(d)
     return structure(g, **kw), g, kw
 
@@ -45,7 +45,7 @@ def structure_of(d):
 def problem_of(d):
     from autokernel.price import machine as PM
     from autokernel.search.problem import build
-    from autokernel.workloads.registry import workload
+    from workloads.registry import workload
     g, kw = workload(d)
     m, tab = PM.load("h100x8")
     return build(g, m, tab, **kw)
@@ -70,7 +70,7 @@ def test_renaming_every_name_changes_no_clustering(decode8):
     from autokernel.mesh.serialize import graph_from_json, graph_to_json
     from autokernel.search.export import rename_tensors
     from autokernel.search.problem import structure
-    from autokernel.workloads.registry import workload
+    from workloads.registry import workload
 
     g, kw = workload(decode(8))
     data = graph_to_json(g)
@@ -180,7 +180,7 @@ def test_wan_rotary_rewrite_is_the_upstream_function():
     import torch
     from diffusers import WanTransformer3DModel
 
-    from autokernel.workloads import wan_torch
+    from workloads import wan_torch
     cfg = {**wan_torch.CONFIG, **WAN}
     torch.manual_seed(0)
     base = WanTransformer3DModel(**dict({k: v for k, v in cfg.items() if k not in ("latent", "text_len")},

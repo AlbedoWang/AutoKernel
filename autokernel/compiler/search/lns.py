@@ -100,8 +100,7 @@ def _evaluate(prog):
 
 
 def own_kernels(prog):
-    """prog with every "group:<name>" kernel back to "own": one launch per task, the unfused plans the H100 anchor
-    executes (h100_anchor/plans.py)"""
+    """prog with every "group:<name>" kernel back to "own": one launch per task, the unfused execution order"""
     return replace(prog, mappings=tuple(replace(f, kernel="own") if f.kernel.startswith("group:") else f
                                         for f in prog.mappings))
 
