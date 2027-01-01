@@ -18,7 +18,7 @@ def small(**over):
 
 
 def test_two_dimensional_mesh_is_refused():
-    with pytest.raises(Unsupported, match="one-dimensional"):
+    with pytest.raises(Unsupported, match="two-dimensional meshes require a layer traced alone"):
         workload(small(mesh=[2, 4]))
 
 
