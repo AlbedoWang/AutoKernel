@@ -3,8 +3,8 @@ model (workloads/llama_torch.py at small sizes, eight layers, mesh 8) through th
 proposal rounds, the last solve), the solution expanded onto the whole graph, where search/milp.solve replays it: every
 real segment's compute, communication, memory and time recomputed from the selected plan against the solver's rows.
 
-Heavy: the build prices every fusion window class (run on a many-core CPU host with AK_PRICE_WORKERS set, e.g.
-pro6000).  With AK_T8_PLAN=<path> the solved plan is also written there for the GPU end-to-end run (tools/check_ops and
+Heavy: the build prices every fusion window class (run on a many-core CPU host with AK_PRICE_WORKERS set).
+With AK_T8_PLAN=<path> the solved plan is also written there for the GPU end-to-end run (tools/check_ops and
 tools/run on 8 GPUs).  usage: AK_PRICE_WORKERS=32 python -m pytest tests/system/test_cluster_whole_model.py"""
 import json
 import os

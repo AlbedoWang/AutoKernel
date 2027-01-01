@@ -2,7 +2,7 @@
 problem.  The small traced HF Llama decode model (workloads/llama_torch.py at small sizes): head, two layers, tail,
 mesh 8, the complete space (search/space.py), solved with Gurobi.
 
-Heavy: the build prices every fusion window (run on a many-core CPU host with AK_PRICE_WORKERS set, e.g. pro6000).
+Heavy: the build prices every fusion window (run on a many-core CPU host with AK_PRICE_WORKERS set).
 With AK_T8_PLAN=<path> the solved plan is also written there for the GPU end-to-end test (T8: tools/check_ops on 8
 GPUs).  usage: AK_PRICE_WORKERS=48 python -m pytest tests/system/test_small_whole_model.py"""
 import json
