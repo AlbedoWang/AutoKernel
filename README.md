@@ -84,3 +84,9 @@ Only [`autokernel/`](autokernel/) ships in the Python package. It contains the c
 | [`examples/`](examples/) | Search and replay drivers, workload variants and full training steps |
 | [`tools/`](tools/) | Whole-model commands, hardware calibration and verification |
 | [`tests/`](tests/) | CPU, compiler, system and GPU regression suites |
+
+## License
+
+AutoKernel is licensed under the [Apache License, Version 2.0](LICENSE).
+
+The bundled [NVIDIA CUTLASS headers](autokernel/codegen/rt/fmha88/) retain their BSD-3-Clause license. See [third-party notices](THIRD_PARTY_NOTICES) for the copyright notice and terms.
