@@ -1,11 +1,11 @@
 import gzip, pickle, torch
-from proto.ir_study.h100_anchor.stack import Stack, _boundary_transfers
+from autokernel.runtime.stack import Stack, _boundary_transfers
 from autokernel.price.machine import load as machine
-from proto.ir_study.common.cost import Blocks
-from proto.ir_study.common.builders import make_box
+from autokernel.compiler.cost import Blocks
+from autokernel.compiler.ir.geometry import make_box
 from proto.ir_study.common.cases import leaves
-from proto.ir_study.h100_anchor.execute import Executor
-from proto.ir_study.h100_anchor.plans import load
+from autokernel.runtime.executor import Executor
+from autokernel.compiler.artifacts import load
 from proto.ir_study.h100_anchor.training import _log
 
 

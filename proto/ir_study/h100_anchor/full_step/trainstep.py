@@ -111,7 +111,7 @@ class Adam:
 
 def save_exterior(ex, path):
     from marked_body import edge
-    from proto.ir_study.h100_anchor.stack import _assemble
+    from autokernel.runtime.stack import _assemble
     out=ex.exterior
     values={}
     for t,w in out.pairing.items():

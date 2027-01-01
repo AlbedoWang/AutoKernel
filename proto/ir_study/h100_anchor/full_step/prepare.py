@@ -1,9 +1,9 @@
 import gzip, json, pickle
 from dataclasses import replace
-from proto.ir_study.common.cost import price,Blocks
-from proto.ir_study.h100_anchor.execute import Executor
-from proto.ir_study.h100_anchor.stack import Stack
-from proto.ir_study.h100_anchor.plans import load,plan_from,report_json
+from autokernel.compiler.cost import price,Blocks
+from autokernel.runtime.executor import Executor
+from autokernel.runtime.stack import Stack
+from autokernel.compiler.artifacts import load,plan_from,report_json
 from autokernel.price.machine import load as machine
 from binding import case,b,bindings,weights,cb,g
 from ends import part

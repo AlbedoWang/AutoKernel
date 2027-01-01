@@ -11,10 +11,10 @@ import torch.distributed as dist
 
 from autokernel.runtime import harness, lib
 from autokernel.runtime.sync import Symm
-from proto.ir_study.common.cost import Blocks
+from autokernel.compiler.cost import Blocks
 from proto.ir_study.h100_anchor.execute import _Timed, capture, rel_error
-from proto.ir_study.h100_anchor.plans import load
-from proto.ir_study.h100_anchor.stack import Stack
+from autokernel.compiler.artifacts import load
+from autokernel.runtime.stack import Stack
 from proto.ir_study.h100_anchor.native_baselines import titan
 
 
@@ -153,7 +153,7 @@ def _build_stack(cs, values, symm, path):
     """Bind one frozen repeated-layer graph, including any derived parameters."""
     from autokernel.price.machine import load as machine
     from autokernel.runtime.expression import DefinedValues
-    from proto.ir_study.common.topology import remote
+    from autokernel.compiler.topology import remote
 
     world = dist.get_world_size()
     if cs.g.mesh.world != world:

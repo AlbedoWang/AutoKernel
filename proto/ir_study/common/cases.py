@@ -24,9 +24,9 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from proto.ir_study.common.models import BATCH, CONFIGS, _MLA as _MLA
-from proto.ir_study.common.plan import Box
+from autokernel.compiler.ir.tasks import Box, leaves
+from autokernel.compiler.topology import WORLD
 
-WORLD = 8  # ranks per H100 host
 MESHES = ((("u", WORLD),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
 MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
 SEARCH_MESHES = {**MESH_NAMES, "2": (("u", 2),), "4": (("u", 4),), "2x8": (("a", 2), ("b", WORLD))}
@@ -98,11 +98,6 @@ class Case:
         if starts is not None:
             outputs.update({t: list(starts[w]) for t, w in self.paired.items()})
         return {t: place(t) for t in self.inputs}, outputs
-
-
-def leaves(g, t):
-    """the leaf axes of tensor t in storage order (composite axes split into their parts): the axes of its Boxes"""
-    return tuple(p for a in g.tensors[t].axes for p in g.leaf_axes(a))
 
 
 def case(name, size="small", mesh=None):

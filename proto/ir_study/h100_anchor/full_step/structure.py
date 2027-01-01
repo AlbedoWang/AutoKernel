@@ -6,7 +6,7 @@ from autokernel.mesh.ir import Layout, R, S
 from autokernel.search.problem import structure
 from autokernel.workloads.titan_train import io_layouts
 from proto.ir_study.common.cases import SEQ
-from proto.ir_study.common.topology import remote
+from autokernel.compiler.topology import remote
 
 with gzip.open("full_graph.pkl.gz") as f:
     g = pickle.load(f)

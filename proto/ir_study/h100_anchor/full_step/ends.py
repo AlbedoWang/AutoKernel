@@ -5,17 +5,17 @@ import json
 import time
 
 from autokernel.mesh.ir import Illegal
-from proto.ir_study.common.cost import Blocks, price
+from autokernel.compiler.cost import Blocks, price
 
 from autokernel.price.machine import load
 from proto.ir_study.common.cases import Case
-from proto.ir_study.common.topology import remote
-from proto.ir_study.h100_anchor.execute import Replay
-from proto.ir_study.h100_anchor.plans import plan_json, program_json
-from proto.ir_study.ir_c.coarsen import coarsen, _reduction_partitions
-from proto.ir_study.ir_c.lower import lower
-from proto.ir_study.ir_c.spatial import SpatialSpace
-from proto.ir_study.ir_c.spatial_milp import MacroView, SpatialMILP, skeleton_programs
+from autokernel.compiler.topology import remote
+from autokernel.runtime.layout import Replay
+from autokernel.compiler.artifacts import plan_json, program_json
+from autokernel.compiler.search.coarsen import coarsen, _reduction_partitions
+from autokernel.compiler.lower import lower
+from autokernel.compiler.search.spatial import SpatialSpace
+from autokernel.compiler.search.spatial_milp import MacroView, SpatialMILP, skeleton_programs
 from binding import b, cb, case, g, s, updates, weights
 
 

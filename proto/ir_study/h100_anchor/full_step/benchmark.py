@@ -3,7 +3,7 @@ import torch.distributed as dist
 from autokernel.runtime.nccl_env import configure_nccl
 from autokernel.workloads.llama_torch import LAYERS
 from proto.ir_study.common.cases import CONFIGS
-from proto.ir_study.h100_anchor.mesh import symmetric_group
+from autokernel.runtime.mesh import symmetric_group
 from proto.ir_study.h100_anchor.training import _log
 
 rank = int(os.environ['LOCAL_RANK'])

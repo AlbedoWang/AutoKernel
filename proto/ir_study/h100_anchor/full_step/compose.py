@@ -9,15 +9,15 @@ from dataclasses import replace
 
 from autokernel.kernel.expr import Tensor, walk
 from autokernel.mesh.egraph import saturate
-from proto.ir_study.common.builders import covers, make_box, project
+from autokernel.compiler.ir.geometry import covers, make_box, project
 from proto.ir_study.common.cases import leaves
-from proto.ir_study.common.topology import remote
-from proto.ir_study.common.cost import nbytes
-from proto.ir_study.common.plan import Box, Compute
-from proto.ir_study.h100_anchor.plans import load, plan_from, plan_json, program_from_json, program_json
-from proto.ir_study.h100_anchor.execute import Replay
-from proto.ir_study.ir_c.ir import Family, Program
-from proto.ir_study.ir_c.lower import lower
+from autokernel.compiler.topology import remote
+from autokernel.compiler.cost import nbytes
+from autokernel.compiler.ir.tasks import Box, Compute
+from autokernel.compiler.artifacts import load, plan_from, plan_json, program_from_json, program_json
+from autokernel.runtime.layout import Replay
+from autokernel.compiler.ir.block import Family, Program
+from autokernel.compiler.lower import lower
 from binding import b, cb, bindings, g, instantiate, params, s, updates
 from ends import part, initial
 

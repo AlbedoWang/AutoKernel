@@ -29,9 +29,12 @@ import re
 import sys
 import time
 from collections import defaultdict
-from dataclasses import asdict, replace
+from dataclasses import replace
 
 from gurobipy import GRB
+
+from autokernel.compiler.artifacts import program_json
+from autokernel.compiler.ir.block import translate
 
 from autokernel.mesh.ir import Illegal, Mesh
 from autokernel.price.machine import load
@@ -169,31 +172,6 @@ def label(cs, plan, sig, cat):
                         all(mine[op] == theirs[op] for op in set(mine) & set(theirs)):
                     return name + " + rewrite"
     return "outside"
-
-
-def translate(prog, src, dst):
-    """prog, written for case `src`, with the names of case `dst` (the same cut at another size): classes and e-graph
-    alternatives carry shape hashes, so ops are matched by position in the case order (same kind and arity), tensors by
-    op and input / output position, resident weights by their class; axes and the model's weights keep their names"""
-    name = {}
-    for x, y in zip(src.ops, dst.ops):
-        a, b = src.g.op_by_name(x), dst.g.op_by_name(y)
-        if (a.kind, len(a.inputs), len(a.outputs)) != (b.kind, len(b.inputs), len(b.outputs)):
-            raise ValueError(f"{src.name}: op {x} has no counterpart in the {dst.size} case ({y})")
-        name[x] = y
-        name.update(zip(a.inputs, b.inputs))
-        name.update((src.class_of[u], dst.class_of[v]) for u, v in zip(a.outputs, b.outputs))
-    name.update((w, dst.g.extraction.residents[name[c]]) for c, w in src.g.extraction.residents.items() if c in name)
-    fams = tuple(replace(f, op=name[f.op], routes=tuple((name[t], r) for t, r in f.routes)) for f in prog.families)
-    return replace(prog, families=fams, params=tuple((name.get(w, w), d) for w, d in prog.params),
-                   choice=tuple((name[c], name.get(n, n)) for c, n in prog.choice),
-                   fences=tuple(name[op] for op in prog.fences))
-
-
-def program_json(prog):
-    return dict(families=[asdict(f) for f in prog.families], params=[[w, [asdict(d) for d in ds]]
-                                                                      for w, ds in prog.params],
-                choice=list(prog.choice), fences=list(prog.fences))
 
 
 def run(cs, mesh, out_dir, space, limit):
