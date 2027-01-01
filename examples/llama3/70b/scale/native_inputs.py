@@ -1,4 +1,4 @@
-"""Multi-layer training path of the H100 anchor. Validation is outside measured replays."""
+"""Native inputs for four-block Llama training. Validation is outside measured replays."""
 import copy
 import hashlib
 import json

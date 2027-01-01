@@ -1,4 +1,4 @@
-"""Two consecutive, stateful steps of the H100 training anchor."""
+"""Two consecutive, stateful steps of Llama training."""
 import os
 from pathlib import Path
 import torch

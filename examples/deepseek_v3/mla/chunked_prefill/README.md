@@ -14,7 +14,7 @@ mkdir -p "$run"
 
 Transfer the completed run and drivers to each host, preserving the shared driver links. For 16 GPUs, use the rendezvous settings in the shared setup and run the same command on both hosts. Set `exp`, `w` and `run` on that host. Stage the [pinned sources](../../../../baselines/upstream.sh) at `$run/inputs/ap/autoparallel` and `$run/inputs/mcore/megatron`. Use an environment with Transformer Engine and Hopper FA3 built for QV, paged KV and split attention.
 
-The archived 8-GPU comparison used **AutoParallel with a metadata fix**. Record the exact upstream AP revision and any metadata changes. Keep stock AP failures separate.
+Record the exact upstream AP revision and any metadata changes. Keep stock AP failures separate.
 
 ```bash
 (cd "$run" && bash "$w/eval.sh")

@@ -19,6 +19,6 @@ Transfer the completed run and drivers to each host, preserving the shared links
 python "$exp/evaluate.py" "$run"/gpu/{,ap/,tp_sp/,async_tp/,allgather/,ulysses/}results.jsonl
 ```
 
-`eval.sh` runs AK once from `winner.json`, solves AutoParallel placement from scratch and evaluates the four expert TorchTitan candidates on the same first N devices. For AK alone use `execute.sh` in a fresh frozen run. TorchTitan uses its Llama 3 block with Mistral dimensions, RoPE and sliding-window attention. The original comparison is documented under `archive/runs/swa-perf-eef3978-20261222/METHOD.md` on pro6000.
+`eval.sh` runs AK once from `winner.json`, solves AutoParallel placement from scratch and evaluates the four expert TorchTitan candidates on the same first N devices. For AK alone use `execute.sh` in a fresh frozen run. TorchTitan uses its Llama 3 block with Mistral dimensions, RoPE and sliding-window attention.
 
 Keep `selection.log`, `gpu/rotary.sha256` and `run.log`, `run.exit`, `results.jsonl` in `gpu/` for AK and each baseline subdirectory. A failed baseline leaves a nonzero status and the others still run. Each sample uses the slowest rank's mean over 20 CUDA Graph replays, with seven samples per system. Keep all four TT records and identify the fastest valid median at each scale. Report missing candidates alongside the selection.
