@@ -3,8 +3,8 @@ import gzip
 import pickle
 from collections import Counter
 from itertools import permutations
-from dataclasses import replace
 
+from autokernel.compiler.compose import bind_region
 from autokernel.kernel.expr import subst_axes
 from autokernel.search.repeated import _bind, _canonical
 from autokernel.workloads.llama_torch import LAYERS
@@ -100,26 +100,4 @@ def instantiate(index, program):
     """Use the actual tensors, expressions and optimizer pairings of one full-graph occurrence."""
     t = bindings[index]
     axes, ops = substitutions[index]
-
-    def digits(ds):
-        return tuple(replace(d, axis=axes[d.axis]) for d in ds)
-
-    def choice(items):
-        return tuple((t[k], ops[v] if v in ops else t[v]) for k,v in items)
-
-    names = tuple(ops[n] for n in case.ops)
-    inputs = tuple(t[x] for x in case.inputs)
-    outputs = tuple(t[x] for x in case.outputs)
-    layer = replace(case, g=b, traced=g, ops=names, inputs=inputs, outputs=outputs,
-                    class_of={o:cb[o] for n in names for o in b.op_by_name(n).outputs},
-                    choice=dict(choice(case.choice.items())),
-                    alternatives={t[k]:tuple(ops[v] for v in vs) for k,vs in case.alternatives.items()},
-                    paired={t[k]:t[w] for k,w in case.paired.items()},
-                    params=tuple(t[w] for w in case.params), sharded=axes[case.sharded],
-                    traced_names={})
-    families = tuple(replace(f, op=ops[f.op], splits=digits(f.splits),
-                             routing=tuple((t[x], route) for x,route in f.routing)) for f in program.mappings)
-    bound = replace(program, mappings=families, graph_selection=choice(program.graph_selection),
-                    parameter_placement=tuple((t[w],digits(ds)) for w,ds in program.parameter_placement),
-                    fences=tuple(ops[n] for n in program.fences))
-    return layer, bound
+    return bind_region(case, program, b, g, cb, t, axes, ops)

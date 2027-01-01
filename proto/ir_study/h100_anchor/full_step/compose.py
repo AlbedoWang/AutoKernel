@@ -16,7 +16,7 @@ from autokernel.compiler.cost import nbytes
 from autokernel.compiler.ir.tasks import Box, Compute
 from autokernel.compiler.artifacts import load, plan_from, plan_json, program_from_json, program_json
 from autokernel.compiler.physical.layout import Replay
-from autokernel.compiler.ir.block import OpMapping, BlockProgram
+from autokernel.compiler.compose import compose
 from autokernel.compiler.lower import lower
 from binding import b, cb, bindings, g, instantiate, params, s, updates
 from ends import part, initial
@@ -49,26 +49,8 @@ def combine():
     with open("ends.json") as f:
         exterior = program_from_json(json.load(f)["program"])
     pieces = [exterior] + [instantiate(i, program)[1] for i in range(len(bindings))]
-    families, placements, choices, fences = {}, {}, {}, []
-    for i, piece in enumerate(pieces):
-        for fam in piece.mappings:
-            if fam.kernel.startswith("group:"):
-                fam = replace(fam, kernel=f"group:{i}:{fam.kernel}")
-            if fam.op in families:
-                raise ValueError(("multiple owners", fam.op))
-            families[fam.op] = fam
-        placements.update(piece.parameter_placement)
-        choices.update(piece.graph_selection)
-        fences.extend(piece.fences)
-    assert placements.keys() == params
-    paired = {}
-    for op in updates:
-        w, _ = op.inputs
-        (nxt,) = op.outputs
-        paired[cb[nxt]] = w
-        families[op.name] = OpMapping(op.name, placements[w])
     ops = tuple(n for n in s.seq if n not in initial)
-    assert set(ops) == families.keys()
+    combined, paired = compose(pieces, ops, updates, cb, params)
     ports = {t: cb[t] for n in ops for t in b.op_by_name(n).outputs}
     writers = defaultdict(list)
     for n in ops:
@@ -82,15 +64,12 @@ def combine():
         ops=ops,
         inputs=inputs,
         outputs=outputs,
-        params=tuple(placements),
+        params=tuple(w for w, _ in combined.parameter_placement),
         alternatives={k: tuple(v) for k, v in writers.items()},
         class_of=ports,
         choice={k: v[0] for k, v in writers.items() if len(v) == 1},
         paired=paired,
         traced_names=trace_ports(inputs, outputs),
-    )
-    combined = BlockProgram(
-        tuple(families[n] for n in ops), tuple(placements.items()), tuple(choices.items()), tuple(fences)
     )
     print("covered", len(initial), "fixed", len(ops), "dynamic", Counter(b.op_by_name(n).phase for n in ops))
     print("inputs", inputs, "outputs", len(outputs), "parameters", len(params))
