@@ -1,4 +1,4 @@
-"""S1 of the Block IR search plan: the full-size plan pricer.  price(case, plan, m, tab) -> Report prices a common.plan.TaskGraph
+"""Full-size task graph pricing and scheduling.  price(case, plan, m, tab) -> Report prices a TaskGraph
 lowered on the full-size case, on the machine (m, tab) = autokernel.price.machine.load(name).  Every price is IR-0's
 price of the same library work (library tables and models only; nothing of ours is timed or fitted).  Model values,
 for ranking plans.

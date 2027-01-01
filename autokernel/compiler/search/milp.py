@@ -81,9 +81,9 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 devices, F_o the latest end): (1) and (3) hold when every op of B(u, v) and u end before F_v (v's last
                 task needs them) and run on d's one stream / copy engine inside [S_u, F_v]; (2) and (3') when the
                 whole-first readers' inputs into a device end before v's earliest start -- checked against S1
-                schedules (D9 and D10, NOTES_search.md sections 17, 18)
+                schedules
   objective     fixed mode (T3): T, then the savings; search mode: T.  Pool: PoolIgnore on every variable but the op
-                options and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
+                options and G' (Gurobi still lists solutions equal in all the others)
 """
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ class MILP:
         """fused: None (search mode) or the set of candidate edges (t, p, c) a fixed program fuses"""
         S, cs = space, space.case
         self.space = S
-        m = self.m = gp.Model("ir_c")
+        m = self.m = gp.Model("block_ir")
         m.Params.Threads = threads
         self.world = Mesh(S.mesh).world
         devs = range(self.world)

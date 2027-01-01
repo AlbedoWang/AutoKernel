@@ -1,8 +1,6 @@
-"""Weight starts of a Block IR program: where every weight it reads starts (BlockProgram.parameter_placement), chosen among the 1/N
-placements by coordinate descent on S1 -- one routine shared by the expert baseline (results/search/step3/
-b_baseline.py) and Stage 2 (lns.py, M4_WeightCoord).
+"""Choose each parameter's placement by coordinate descent over legal shards.
 
-  candidates  per weight, space.param_options (the 1/N rule, NOTES_search.md section 12: 1/N of the weight on every
+  candidates  per weight, space.param_options (1/N of the weight on every
               device, one digit per mesh dim on a non-inner axis), exactly the set b_baseline enumerated
               exhaustively before (its legacy path);
   weights     the weights the program's lowering places (lower.place_params): the model weights its computed ops
@@ -11,11 +9,11 @@ b_baseline.py) and Stage 2 (lns.py, M4_WeightCoord).
               of what the device fetches of the weight directly over all its readers under the program's families
               (lower._Lowering.need: the hull of the readers' blocks, the box lowering places a weight at when the
               program lists no start for it) outside the candidate's block on that device (lower.place_params' box);
-              ties to the lower candidate index.  No pricing model: boxes and common/cost.nbytes only;
+              ties to the lower candidate index.  No pricing model: boxes and cost.nbytes only;
   order       by the case.ops position of the weight's first reader under G' (a computed op reading the class lowering
               places it under), ties by name;
   descent     per weight in that order, every other candidate with the rest fixed, priced by the full S1 makespan
-              (common/cost.price of lower.lower); the cheapest is taken when it improves strictly on the current one
+              (cost.price of lower.lower); the cheapest is taken when it improves strictly on the current one
               by more than REL relative, ties among the others to the lower index; a tie with the current keeps it.
               Passes until one changes nothing.  S1 memoized by the placement (one candidate index per weight); a
               placement whose lowering or pricing raises (Illegal, ValueError, IndexError) prices as infinity, its

@@ -98,5 +98,6 @@ def record(winner, name, mesh):
 
 def load(path):
     """(TaskGraph, the S1 report dict, the record) of a JSON this module wrote"""
-    d = json.load(open(path))
+    with open(path) as f:
+        d = json.load(f)
     return plan_from(d["plan"]), d["s1"], d

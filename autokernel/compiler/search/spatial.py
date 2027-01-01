@@ -1,7 +1,7 @@
 """The spatial space of a coarse graph (the full-layer plan, M1, Stage 1's options): per MacroOp (coarsen.py) every
 spatial macro family -- spatial digits only (no time digit, no local digit) over the macro's axes, space.spatials
 (symmetric_dims: one listing order of an axis's digits across mesh dims); a causal axis's first digit zigzag or not
-(ir.check_family rule C2, ir.py:98-102, allows zigzag on the first digit of any causal axis of any op), so every macro
+(ir.block.check_family rule C2 allows zigzag on the first digit of any causal axis of any op), so every macro
 whose spatial split is on a causal axis has both forms, the causal attention or not; consumer folds and replicated folds for plain sums -- priced:
   dur, saving   per device, coarsen.macro_compute_price (S1's compute and fusion formula on the macro's own tasks)
   prod_keys     exit class -> the exact interface its member writes (price._prod_key: per device the written box, its

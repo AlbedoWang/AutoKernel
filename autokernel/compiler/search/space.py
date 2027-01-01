@@ -1,11 +1,10 @@
-"""The bounded space of Block IR (NOTES.md section 2), generated from the primitives only -- digits on an op's non-inner
+"""The bounded space of Block IR, generated from the primitives only -- digits on an op's non-inner
 iteration axes and their roles -- never from op names, axis names or shapes.
 
 Bounds: a mesh dim takes no digit, one digit of its size, or two digits (different axes) whose extents from SPLITS
 multiply to its size; at most MAX_TIME time digits, each unshifted with an extent from SPLITS (chunks) or shifted by a
 non-empty set of the family's spatial digits on other axes (its extent their product: ring steps); a local digit
-(extent from LOCALS) may precede an axis's other digits; a causal axis may be zigzag; merge / kernel / route knobs per
-NOTES.md 1.2.  Time digits follow the spatial digits of their axis (chunks of the device's block); spatial digits of
+(extent from LOCALS) may precede an axis's other digits; a causal axis may be zigzag.  Time digits follow the spatial digits of their axis (chunks of the device's block); spatial digits of
 one axis follow mesh order.
 
 `skeletons` enumerates the signature-relevant part (spatial and time digits, divisibility applied; `spatials` its
@@ -73,7 +72,7 @@ def orders(spatial, symmetric_dims=True):
     """the listing orders of the spatial digits of one axis cut by several mesh dims (the axis's block index is their
     mixed radix in listed order): symmetric_dims, only the canonical one -- each axis's digits in the order of their
     dims' names, in the positions the axis's digits hold --; otherwise every order of every such axis.  The
-    canonical order is the mesh order when the mesh lists its dims by name (common/cases.MESHES)"""
+    canonical order is the mesh order when the mesh lists its dims by name"""
     slots = {}
     for i, d in enumerate(spatial):
         slots.setdefault(d.axis, []).append(i)

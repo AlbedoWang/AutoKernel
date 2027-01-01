@@ -67,6 +67,7 @@ from autokernel.compiler.ir.geometry import (cov_boxes, coverage, covers, inters
                                              merge_ivs, needed, project, union_box, union_cov)
 from autokernel.compiler.ir.tasks import Compute, Merge, Move, leaves
 from autokernel.compiler.topology import WORLD
+from proto.ir_study.common.cases import target_of
 from autokernel.runtime.executor import (
     _CU, _GROUPS, _M2D, _MemOp, _process_group, ce_blocks, Executor, mem_ops, memcpy2d, WAIT_VALUE_32,
     WRITE_VALUE_32,
@@ -99,24 +100,6 @@ def capture(fn):
 def rel_error(x, ref):
     x, ref = x.float(), ref.float()
     return float((x - ref).norm() / (ref.norm() + 1e-30))
-
-
-def target_of(paths, override):
-    """(case name, mesh) of the plan JSONs: their top-level case and mesh, one for all, through the full-layer gate"""
-    from proto.ir_study.common.cases import SEARCH_MESHES, full_layer_gate
-    seen = set()
-    for p in paths:
-        d = json.load(open(p))
-        if "case" not in d or "mesh" not in d:
-            raise SystemExit(f"{p}: no top-level 'case' / 'mesh' (a plan JSON written before the full-layer "
-                             f"gate); write it again with h100_anchor/plans.py or step3/d6_plans.py")
-        if d["mesh"] not in SEARCH_MESHES:
-            raise SystemExit(f"{p}: mesh {d['mesh']!r} is not one of {sorted(SEARCH_MESHES)}")
-        seen.add((d["case"], d["mesh"]))
-    if len(seen) != 1:
-        raise SystemExit(f"the plans are for several cases / meshes: {sorted(seen)}")
-    (name, mesh), = seen
-    return full_layer_gate(name, override), SEARCH_MESHES[mesh]
 
 
 def main():

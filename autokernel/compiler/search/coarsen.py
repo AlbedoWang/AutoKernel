@@ -22,7 +22,7 @@ passed through with kernel "own"; a multi-op MacroOp's digits handed to each mem
 routes only on the member's external inputs, merge as the macro's, kernel "group:<macro>" -- for lower.py and S1
 unchanged.  macro_program(cg, prog) maps an op program to a macro program when it is representable (raises
 NotRepresentable naming the rule otherwise).  macro_compute_price: a macro family's per-device compute, net of S1's
-fusion saving (common/cost.py ScheduledGraph.durations / fused: per joined task a launch, per member read of a piece the kernel
+fusion saving (compiler/cost.py ScheduledGraph.durations / fused: per joined task a launch, per member read of a piece the kernel
 wrote and per member write read only inside the kernel its bytes / hbm.peak).
 """
 from __future__ import annotations
@@ -292,7 +292,7 @@ def macro_program(cg, prog):
 # ----------------------------------------------------------------------------------------------- pricing
 def macro_compute_price(cg, macro, fam, blocks, mesh):
     """(per device: the macro family's compute net of the fusion saving, per device: the saving), S1's formula
-    (common/cost.py ScheduledGraph.durations, ScheduledGraph.fused) on the macro's own tasks: per (device, slot) launch of k > 1 joined
+    (compiler/cost.py ScheduledGraph.durations, ScheduledGraph.fused) on the macro's own tasks: per (device, slot) launch of k > 1 joined
     tasks (k - 1) launches, plus per member read of an internal class the bytes when every piece it reads there is the
     same launch's, plus per member write of an internal class the bytes when every task reading it is the same launch
     (rule (b): only members read it), over hbm.peak"""

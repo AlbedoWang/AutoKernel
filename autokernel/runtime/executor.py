@@ -366,7 +366,7 @@ class Executor(TileViews):
 
     def impl(self, op, region):
         """the library implementation of attention op's block over region: the one S1 priced it with
-        (common/cost.Blocks.attention_impl for a causal block -- the cheapest implementation of its regional pieces or
+        (cost.Blocks.attention_impl for a causal block -- the cheapest implementation of its regional pieces or
         of its whole-sequence leaf; Blocks.leaf_impl for a block priced as one leaf), else the runtime's dispatch
         default"""
         from autokernel.runtime.dispatch import dispatch

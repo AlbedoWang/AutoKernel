@@ -1,5 +1,5 @@
 """The structural signature of an instance plan (ir/tasks.py), computed from the plan's tasks alone (no IR), used to
-tell pattern families apart.  Definition: NOTES_catalog.md section 1.
+tell pattern families apart.
 
   ops      per computed op: per mesh dim the spatial binding (the iteration axes whose per-device union of blocks
            changes with that dim's coordinate; empty = replicated along it) and the time loops (an axis whose block on

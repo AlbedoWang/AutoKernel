@@ -20,7 +20,7 @@ as milp.py reads a price.Space (MacroOps as its ops, producer kinds "macro" as "
   edge blocking     per edge (t, p, c) between MacroOps: S_c >= F_p + lag_block - M (overlap + 2 - use_p - use_c)
                     (milp.MILP.edge: lag_block the w-weighted blocking lags of the edge's pairs, overlap the w of its
                     non-blocking pairs -- a reader device not waiting for the producer's last devices -- which a
-                    blocking row would overstate; the user's form when every pair blocks); a case input or weight:
+                    blocking row would overstate; the blocking form when every pair blocks); a case input or weight:
                     S_c >= its lag; the contract: T >= F_p + its lag
   engines           per device: compute(d) = the options' dur + folds, nccl(d) = collective time,
                     copy(d), copy_src(d) = the pairs' CE seconds into / out of d (the copy / compute terms of the

@@ -31,17 +31,54 @@ import numpy as np
 from autokernel.kernel.expr import (Concat, Mask, Reduce, Restrict, Tensor as Read, Unary, add_terms, axes_of,
                                    mul_factors, refs, struct_key, walk)
 from autokernel.kernel.refeval import align, random_env, rel_err, result
-from autokernel.mesh.ir import Illegal
+from autokernel.mesh.ir import Illegal, Mesh
 from autokernel.mesh.partial import op_kernel_graph, partial_contract, root_of
 from autokernel.mesh.regions import elems, index, intersect, local_positions, subset
 from autokernel.mesh.schedule import order
 from autokernel.mesh.sim import OpEnv, finalize, fold, put, shape_of, take
 
-from autokernel.compiler.ir.tasks import leaves
-from autokernel.compiler.ir.tasks import Box, Compute, Merge, Move
+from autokernel.compiler.cost import nbytes
+from autokernel.compiler.frontend import Region
+from autokernel.compiler.ir.block import BlockProgram
+from autokernel.compiler.ir.geometry import covers
+from autokernel.compiler.ir.tasks import Box, Compute, Merge, Move, TaskGraph, leaves
+from autokernel.compiler.physical.layout import Replay
+from autokernel.compiler.search.weights import program_weights
+from autokernel.compiler.topology import WORLD
 
 # by numerics version: fp64 keeps v1's declared rounding points (Casts), which a reordered sum may cross; v2 has none
 TOL = {1: 1e-6, 2: 1e-9}
+
+
+def check_schedule(cs: Region, mesh, program: BlockProgram, plan: TaskGraph, s1):
+    """Check the full-size boundary, parameter placement and launch coverage before freezing."""
+    inputs, outputs = cs.io(mesh, plan.inputs)
+    if plan.outputs != outputs or any(plan.inputs[t] != b for t, b in inputs.items()):
+        raise ValueError("boundary or gradient layout mismatch")
+    world = Mesh(mesh).world
+    for w in program_weights(cs, program):
+        if len(cs.g.tensors[w].axes) > 1:
+            sizes = [0] * world
+            for rank, box in plan.inputs[w]:
+                sizes[rank] += nbytes(cs.g, w, box)
+            if any(size * world != nbytes(cs.g, w, Box()) for size in sizes):
+                raise ValueError(f"{w} is not evenly sharded: {sizes}")
+        elif world > WORLD:
+            places = plan.inputs[w]
+            shards = {box for _, box in places}
+            if (len(places) != world or len(dict(places)) != world or len(shards) < 2
+                    or not covers(cs.g, list(shards), Box())
+                    or any(nbytes(cs.g, w, b) * len(shards) != nbytes(cs.g, w, Box()) for b in shards)):
+                raise ValueError(f"{w} is not evenly partitioned across at least two shards")
+    if sorted(i for node in s1["nodes"] for i in node["tasks"]) != list(range(len(plan.tasks))):
+        raise ValueError("schedule does not partition the plan tasks")
+    if world > WORLD:
+        for node in s1["nodes"]:
+            for j in node["tasks"]:
+                task = plan.tasks[j]
+                if isinstance(task, Move) and task.src // WORLD != task.dst // WORLD and node["kind"] != "nccl":
+                    raise ValueError(f"cross-node move {j} requires NCCL")
+    Replay(cs, plan)
 
 
 @dataclass

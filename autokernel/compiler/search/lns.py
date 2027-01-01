@@ -1,44 +1,11 @@
-"""Stage 2 of the two-stage search (the user's section 5): a pool that prices Block IR programs by S1, the hotspots of a
-priced plan from S1's blame walk (op level; MacroOps through cg.op_to_macro), the mutation operators (Moves) and the
-beam search (search_stage2, its docstring); development seeds (random_macro_program) until Stage 1 provides them.
+"""Local search over coarsened Block IR programs.
 
-S1Pool(case_name, mesh, processes=16, size="full").evaluate(programs, params) -> [Result], one per program, in order:
-  workers   `processes` worker processes, each with its own case (common/cases.case(name, size, mesh)), h100x8 machine and
-            tables (price/machine.load) and common/cost.Blocks (its memo kept across calls); forked, so a trace or table
-            the parent already loaded (cases._layer's, machine.load's caches) is inherited, not rebuilt
-  per plan  the program with its params replaced by the given weight starts (ir.BlockProgram.parameter_placement), lowered (lower.lower)
-            and priced (common/cost.price); a lowering or pricing that raises Illegal or ValueError is "illegal" (S1
-            inf, the error kept); full-size paired training requires measured attention rows.
-            Then its signature hash (sha1 of
-            repr(common/signature.signature(...).key), first 10 hex, the naming of step3/d4_solve.py:144) and the
-            blame data below
-  memo      by `canonical` (the program as lower.py reads it: families by op, params by weight, choice by class, fences
-            and each family's routes as sets); a program met before is not priced again (Result.cached)
-  dedupe    S1Pool.best: signature hash -> (lowest-S1 Result, its memo key); S1Pool.distinct() sorted by S1
-S1Pool.evaluate_macro(cg, macro_programs, params) -> [Result]: Stage 2's call on macro programs (coarsen.py): each one
-  unpacked here (coarsen.unpack), then in a worker fused by milp.fuse over the unpacked program's own options and params
-  (the call step3/b_baseline.py makes on an expert), its params replaced by the given weight starts, then as evaluate
-  (a fuse raising Illegal or ValueError: illegal; Result.seconds adds fuse); memoized by ("fused", the canonical
-  unpacked program, the starts by weight).  S1Pool(fused=False): every kernel own instead of milp.fuse (own_kernels:
-  the unfused S1 of the plans the H100 anchor executes), memo key "unfused"
-
-blame(cs, prog, plan, rep): the idle time on the critical device d* split exactly as common/cost.py ScheduledGraph.report does
-(cost.py:768-786): per launch on d*'s compute stream in Node.order, the gap (previous launch's finish, launch start]
-along the chain of Node.after (each link finishes when the next starts; cost.schedule:841 sets after = the predecessor
-finishing last); a link that is a transfer (kind ce / nccl) counts as wait_comm, any other as wait_devices; then
-(last launch's finish, makespan] from the node of d* finishing last.  Each segment is attributed to
-  a transfer   its moved class t (the node's tasks move one class): a weight (a model weight, or a class G' takes as a
-               resident weight) -> the weight's name; else the edge (t, p, c): p the op G' computes t with (None for a
-               case input), c the reader: the op of the nearest compute launch ahead in the chain reading t when it is
-               among the transfer's readers, else those readers ("+"-joined; the compute launches its dependence
-               successors reach through transfers and merges of t)
-  a launch     (wait_devices) the attribution of the nearest transfer ahead in the chain, the waiting launch included
-               (an NCCL launch on d* waits for the other members' streams): the transfer that launch held back; none
-               ahead -> "unattributed"
--> dict(edges={(t, p, c): [wait_comm s, wait_devices s]}, weights={name: [..]}, unattributed=[..], total=[..],
-closure=[..]): total is summed in cost.py's order (equal to Report.breakdown), closure = attributed sum - breakdown.
-hotspots(result, k=3): the top k edges, ops and weights by seconds; an op's seconds are those of the edges it produces
-or reads (an edge counts for each of its ops: op seconds do not sum to the total)."""
+Workers unpack, choose kernels, lower and price each candidate. Memo keys
+canonicalize unordered fields. A signature keeps only the lowest-cost candidate
+for a given communication pattern. The critical device's idle intervals are
+attributed to the transfer or computation that held up the next launch. This
+guides mutations without changing the candidate's score.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -229,7 +196,7 @@ class _Pool:
 
 
 def blame(cs, prog, plan, rep):
-    """the waits on d* split as cost.py:768-786 and attributed (module docstring)"""
+    """Attribute each idle interval on the critical device to its blocking dependency."""
     nodes, crit = rep.nodes, rep.critical
     choice = {**cs.choice, **dict(prog.graph_selection)}
     used = set(computed(cs, choice))
@@ -336,14 +303,14 @@ def hotspots(result, k=3):
 
 
 # ----------------------------------------------------------------------------------------------- Stage 2 search
-NEIGHBOURS = 50                 # unseen neighbours wanted per beam member per round (the user's 40-60)
+NEIGHBOURS = 50                 # unseen neighbours wanted per beam member per round
 ATTEMPTS = 20                   # mutation draws per wanted neighbour before the member stops drawing
 HOT = 0.8                       # share of mutations on the hotspot MacroOps
 HOT_K = 3
 STALL_ROUNDS, STALL_REL = 8, 5e-4
 M4_EVERY, FINAL_TOP = 2, 5
 OPERATORS = ("M1_TimeRoute", "M2_Propagate", "M3_Reanchor", "M3_Zigzag", "M3_Swap",
-             "M5_Fence", "M6_BlockReshard")       # M5 / M6: additions to the user's M1-M4 (fullayer/m3b)
+             "M5_Fence", "M6_BlockReshard")
 REGION_SIZES = (2, 4, 8)        # M6: the region's size limit, one drawn per move
 
 
@@ -361,11 +328,7 @@ def _spatial(fam):
 
 
 class Moves:
-    """the Stage 2 mutation operators on the macro programs of coarse graph cg on mesh: general Block IR moves on digits,
-    routes, merges and the fence -- the user's M1-M3 (M1_TimeRoute, M2_Propagate, M3_Reanchor / M3_Zigzag /
-    M3_Swap) and two additions (fullayer/m3b): M5_Fence (the program's fence before any MacroOp) and
-    M6_BlockReshard (one MacroOp's other SpatialSpace option carried over a connected region); every family they
-    write passes ir.check_family on every member (else the move is illegal); a fence's legality is lowering's"""
+    """Mutate traversal, routing, reductions and fences while checking each member's mapping."""
 
     def __init__(self, cg, mesh):
         self.cg, self.case, self.g = cg, cg.case, cg.case.g
@@ -565,9 +528,7 @@ class Moves:
 
     @staticmethod
     def fence(prog, name):
-        """M5_Fence: the program's fence before MacroOp `name` (before its first op in case order: coarsen.unpack;
-        lower.py's barrier) set, or removed when it is there; one fence at most (the Block IR space's bound, NOTES.md
-        section 1.4), so setting it moves the program's fence"""
+        """Toggle the single fence before this macro. Setting one moves any earlier fence."""
         return () if name in prog.fences else (name,)
 
     def anchored(self, mc, f, spatial):
@@ -713,9 +674,7 @@ def m4(pool, cg, cands_or_progs):
 
 
 def _check_small(build_case, cs, mesh, prog):
-    """T4 (step3/d4_solve.py's routine, D13): prog translated to the case's small instance (search.translate), every
-    family checked there (ir.check_family; Illegal: not applicable), lowered (Illegal: not applicable, recorded as
-    such) and executed by common/check"""
+    """Check a translated program if the small graph supports the same splits and routes."""
     from autokernel.compiler.check import check
     from autokernel.compiler.ir.block import translate
     small = build_case(cs.name, "small", mesh)
@@ -733,8 +692,8 @@ def _check_small(build_case, cs, mesh, prog):
 
 def _search_stage2(build_case, cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, procs=PROCESSES,
                    seed=0, fused=True, *, neighbours=NEIGHBOURS, stall_rounds=STALL_ROUNDS, m4_every=M4_EVERY):
-    """Stage 2 (the user's section 5): a beam search over macro programs from `seeds`, every program priced by
-    S1Pool.evaluate_macro (unpack -> milp.fuse -> weight starts -> S1) -> ([Candidate] best first, trace).
+    """Beam search over macro programs from `seeds`, every program priced by
+    _Pool.evaluate_macro (unpack -> milp.fuse -> weight starts -> S1) -> ([Candidate] best first, trace).
       init    seeds whose families fail ir.check_family dropped; M4 on each (weight_coord_descent from the aligned
               init); the top beam_width (one per signature)
       round   per beam member NEIGHBOURS unseen (canonical macro program) neighbours by Moves.mutate (hotspots of the

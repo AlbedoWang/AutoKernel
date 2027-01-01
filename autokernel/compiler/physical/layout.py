@@ -34,7 +34,7 @@ def _canon(g, cov):
 
 
 class Replay:
-    """the plan's step semantics (common/plan.py; the rules of cost._Run.replay): the pieces every task reads and writes.
+    """the plan's step semantics (ir.tasks and cost.ScheduledGraph): the pieces every task reads and writes.
     reads[i] = [(piece, box)], writes[i] = [piece] (a compute's in op.outputs order)"""
 
     def __init__(self, case, plan):

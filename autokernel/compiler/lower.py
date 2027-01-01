@@ -1,6 +1,6 @@
 """Lower a Block IR program to a task graph (TaskGraph).
 
-Every family is instantiated (ir.instantiate), then emitted through common.builders.Builder family by family in
+Every family is instantiated (ir.instantiate), then emitted through ir.geometry.Builder family by family in
 topological order, slot by slot; the families of one fused group ("group:<name>" kernels) together, slot by slot, every
 member task of a (device, slot) placed after the last external input of the group's slot is present.  The
 communication tasks of every edge are derived, never written:

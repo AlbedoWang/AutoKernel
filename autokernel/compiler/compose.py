@@ -5,29 +5,34 @@ from autokernel.compiler.frontend import Region
 from autokernel.compiler.ir.block import BlockProgram, OpMapping
 
 
-def bind_region(case: Region, program: BlockProgram, graph, traced, cb, t, axes, ops):
+def bind_region(case: Region, program: BlockProgram, graph, traced, classes, tensors, axes, ops):
     """Apply the trace-derived substitutions to both the interface and the program."""
-    def splits(ds):
-        return tuple(replace(d, axis=axes[d.axis]) for d in ds)
+    def splits(items):
+        return tuple(replace(d, axis=axes[d.axis]) for d in items)
 
-    def choice(items):
-        return tuple((t[k], ops[v] if v in ops else t[v]) for k,v in items)
+    def selection(items):
+        return tuple((tensors[k], ops[v] if v in ops else tensors[v]) for k, v in items)
 
     names = tuple(ops[n] for n in case.ops)
-    inputs = tuple(t[x] for x in case.inputs)
-    outputs = tuple(t[x] for x in case.outputs)
-    layer = replace(case, g=graph, traced=traced, ops=names, inputs=inputs, outputs=outputs,
-                    class_of={o:cb[o] for n in names for o in graph.op_by_name(n).outputs},
-                    choice=dict(choice(case.choice.items())),
-                    alternatives={t[k]:tuple(ops[v] for v in vs) for k,vs in case.alternatives.items()},
-                    paired={t[k]:t[w] for k,w in case.paired.items()},
-                    params=tuple(t[w] for w in case.params), sharded=axes[case.sharded],
-                    traced_names={})
-    mappings = tuple(replace(f, op=ops[f.op], splits=splits(f.splits),
-                             routing=tuple((t[x], route) for x,route in f.routing)) for f in program.mappings)
-    bound = replace(program, mappings=mappings, graph_selection=choice(program.graph_selection),
-                    parameter_placement=tuple((t[w],splits(ds)) for w,ds in program.parameter_placement),
-                    fences=tuple(ops[n] for n in program.fences))
+    layer = replace(
+        case, g=graph, traced=traced, ops=names,
+        inputs=tuple(tensors[x] for x in case.inputs),
+        outputs=tuple(tensors[x] for x in case.outputs),
+        class_of={o: classes[o] for n in names for o in graph.op_by_name(n).outputs},
+        choice=dict(selection(case.choice.items())),
+        alternatives={tensors[k]: tuple(ops[v] for v in vs) for k, vs in case.alternatives.items()},
+        paired={tensors[k]: tensors[w] for k, w in case.paired.items()},
+        params=tuple(tensors[w] for w in case.params),
+        sharded=axes[case.sharded], traced_names={},
+    )
+    mappings = tuple(replace(m, op=ops[m.op], splits=splits(m.splits),
+                             routing=tuple((tensors[x], route) for x, route in m.routing))
+                     for m in program.mappings)
+    bound = replace(
+        program, mappings=mappings, graph_selection=selection(program.graph_selection),
+        parameter_placement=tuple((tensors[w], splits(ds)) for w, ds in program.parameter_placement),
+        fences=tuple(ops[n] for n in program.fences),
+    )
     return layer, bound
 
 

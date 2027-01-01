@@ -19,6 +19,7 @@ devices in rank order on every boundary tensor holding it; any other boundary te
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -59,11 +60,30 @@ def mesh_name(mesh):
     """the --mesh name of a search target"""
     mesh = tuple(tuple(d) for d in mesh)
     return next(k for k, v in SEARCH_MESHES.items() if v == mesh)
+
+
+def target_of(paths, override):
+    """(case name, mesh) of the plan JSONs: their top-level case and mesh, one for all, through the full-layer gate"""
+    seen = set()
+    for p in paths:
+        with open(p) as f:
+            d = json.load(f)
+        if "case" not in d or "mesh" not in d:
+            raise SystemExit(f"{p}: no top-level 'case' / 'mesh' (a plan JSON written before the full-layer "
+                             f"gate); write it again with h100_anchor/plans.py or step3/d6_plans.py")
+        if d["mesh"] not in SEARCH_MESHES:
+            raise SystemExit(f"{p}: mesh {d['mesh']!r} is not one of {sorted(SEARCH_MESHES)}")
+        seen.add((d["case"], d["mesh"]))
+    if len(seen) != 1:
+        raise SystemExit(f"the plans are for several cases / meshes: {sorted(seen)}")
+    (name, mesh), = seen
+    return full_layer_gate(name, override), SEARCH_MESHES[mesh]
+
+
 SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the prefill layers
 CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
          "C5": ("deepseek_v3_prefill", "above"), "C6": ("deepseek_v3_prefill", "whole"),
          "C7": ("deepseek_v3_decode", "whole"), "C8": ("llama_layer_train", "train")}
-
 
 
 @dataclass(frozen=True, eq=False)

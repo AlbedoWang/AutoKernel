@@ -222,7 +222,8 @@ class RepeatedPlan(PhysicalPlan, TileViews):
         self.rma = None
         self.exchange_batches = {}
         if remote(range(self.world)):
-            self.exchange_batches = _exchange_batches(self, nodes) if layers >= 2 else {}
+            if layers >= 2:
+                self.exchange_batches = _exchange_batches(self, nodes)
             transfers = nodes.copy()
             skip = set()
             for k, (leader, js) in self.exchange_batches.items():
@@ -235,8 +236,7 @@ class RepeatedPlan(PhysicalPlan, TileViews):
             permutations, size = _input_permutations(self, layers, size)
             if size:
                 self.rma = slots, size, permutations
-        exchanges = dict(_direct_exchanges(self)) if remote(range(self.world)) else {}
-        self.exchanges = exchanges
+        self.exchanges = dict(_direct_exchanges(self)) if remote(range(self.world)) else {}
         self._receiver_geometry()
         self.receiver_slots = list(self._receiver_slots(layers))
         self.direct_gathers = _direct_gathers(self, self.retained)
@@ -251,7 +251,7 @@ class RepeatedPlan(PhysicalPlan, TileViews):
             for k, needs in self.acquire.items():
                 if not self.phase.get(k):
                     self.acquire[k] = sorted({leaders.get(p, p) for p in needs})
-        gradients = _gradient_nodes(self, exchanges)
+        gradients = _gradient_nodes(self, self.exchanges)
         for k in gradients:
             nodes[k] = dict(nodes[k], res=[("gradient", d) for _, d in nodes[k]["res"]])
         self.grad_queue = gradients.intersection(self.engine)

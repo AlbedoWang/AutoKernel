@@ -16,52 +16,21 @@ from autokernel import paths
 from autokernel.mesh.ir import Mesh
 from autokernel.price.machine import load
 from autokernel.compiler import artifacts
-from autokernel.compiler.cost import nbytes
+from autokernel.compiler.check import check_schedule
 from autokernel.compiler.ir.block import timed
-from autokernel.compiler.ir.geometry import covers
-from autokernel.compiler.ir.tasks import Box, Move
 from autokernel.compiler.pipeline import compile_layer
 from autokernel.compiler.search.coarsen import coarsen
 from autokernel.compiler.search.spatial import SpatialSpace
-from autokernel.compiler.search.weights import program_weights
-from autokernel.compiler.topology import profile
-from proto.ir_study.common.cases import BATCH, CONFIGS, SEARCH_MESHES, WORLD, case, mesh_name
+from autokernel.compiler.topology import WORLD, profile
+from proto.ir_study.common.cases import BATCH, CONFIGS, SEARCH_MESHES, case, mesh_name, target_of
 
 
 def _check(path, cs, mesh):
-    from proto.ir_study.h100_anchor.execute import Replay, target_of
-
     plan, s1, record = artifacts.load(path)
     program = artifacts.program_from_json(record["program"])
     if target_of([path], False) != (cs.name, mesh) or (plan.case, plan.mesh) != (cs.name, mesh):
         raise ValueError("plan target mismatch")
-    inputs, outputs = cs.io(mesh, plan.inputs)
-    if plan.outputs != outputs or any(plan.inputs[t] != b for t, b in inputs.items()):
-        raise ValueError("boundary or gradient layout mismatch")
-    world = Mesh(mesh).world
-    for w in program_weights(cs, program):
-        if len(cs.g.tensors[w].axes) > 1:
-            sizes = [0] * world
-            for rank, box in plan.inputs[w]:
-                sizes[rank] += nbytes(cs.g, w, box)
-            if any(size * world != nbytes(cs.g, w, Box()) for size in sizes):
-                raise ValueError(f"{w} is not evenly sharded: {sizes}")
-        elif world > WORLD:
-            places = plan.inputs[w]
-            shards = {box for _, box in places}
-            if (len(places) != world or len(dict(places)) != world or len(shards) < 2
-                    or not covers(cs.g, list(shards), Box())
-                    or any(nbytes(cs.g, w, b) * len(shards) != nbytes(cs.g, w, Box()) for b in shards)):
-                raise ValueError(f"{w} is not evenly partitioned across at least two shards")
-    if sorted(i for node in s1["nodes"] for i in node["tasks"]) != list(range(len(plan.tasks))):
-        raise ValueError("schedule does not partition the plan tasks")
-    if world > WORLD:
-        for node in s1["nodes"]:
-            for j in node["tasks"]:
-                task = plan.tasks[j]
-                if isinstance(task, Move) and task.src // WORLD != task.dst // WORLD and node["kind"] != "nccl":
-                    raise ValueError(f"cross-node move {j} requires NCCL")
-    Replay(cs, plan)
+    check_schedule(cs, mesh, program, plan, s1)
     print("selected", "choice", dict(program.graph_selection), "time", [f.op for f in program.mappings if timed(f.splits)])
 
 
@@ -86,8 +55,8 @@ def _search(out, name, mesh, layers=4):
     if cs.paired:
         with gzip.open(out / "case.pkl.gz", "xb") as f:
             pickle.dump(cs, f, protocol=5)
-    winner = compile_layer(SpatialSpace(cg, mesh, m, tab), layers, case)
-    record = artifacts.record(winner, "winner", mesh_name(mesh))
+    selected = compile_layer(SpatialSpace(cg, mesh, m, tab), layers, case)
+    record = artifacts.record(selected, "winner", mesh_name(mesh))
     pending = out / "pending.json"
     pending.write_text(json.dumps(record))
     _check(pending, cs, mesh)

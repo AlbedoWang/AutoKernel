@@ -10,7 +10,7 @@ device holds, so that a caller states where and when work runs and the Builder d
   compute(...)      fetches every input it lacks (gather, or reduce when only partials exist), then computes as early as
                     its inputs allow (one block of an op per device and step: a chunked op becomes a time loop)
 Explicit move / merge / compute(at=...) are for patterns whose moves are not direct (rings: forwarding, partial passing).
-Pieces are named by class (case.class_of of an op's output), as plans name them (NOTES_check.md).  A class G' takes as
+Pieces are named by class (case.class_of of an op's output), as plans name them.  A class G' takes as
 its resident parameter (plan.py: TaskGraph.choice) is an input: TaskGraph.inputs names the parameter, pieces and reads the class;
 a caller places it by the parameter's name, else it starts where it is read.  Nothing here names an op, an axis or a
 parallelism pattern.
@@ -220,7 +220,7 @@ class _Piece:
 
 
 class Builder:
-    """Emits a TaskGraph on `mesh` for `case` (common/cases.Case).  Devices are ranks of autokernel.mesh.ir.Mesh."""
+    """Emits a TaskGraph on `mesh` for `case` (frontend.Region).  Devices are ranks of autokernel.mesh.ir.Mesh."""
 
     def __init__(self, case, mesh, name, choice):
         self.case, self.g = case, case.g

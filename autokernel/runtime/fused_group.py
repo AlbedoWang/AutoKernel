@@ -1,6 +1,6 @@
 """Fused groups for the H100 executor (execute.py): one launch-group of S1 -- a compute node of several tasks, the
 contraction-free ops milp.fuse put in one "group:" kernel -- run as ONE PyTorch Inductor-compiled function inside
-execute.py's outer CUDA graph, so the fusion S1 prices (common/cost.py: _Run.durations / fused) is realized.
+execute.py's outer CUDA graph, so the fusion S1 prices (compiler/cost.py: ScheduledGraph.durations / fused) is realized.
 
 build_fused_callable(g, tasks, ext_in_keys, ext_out_keys, meta_per_task) -> (fn(ext_ins, ext_outs), FusedGroupPlan)
   tasks          the member Compute tasks, the node's task order (each an op of the group, distinct ops)
