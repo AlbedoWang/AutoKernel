@@ -1,5 +1,6 @@
 import gzip, pickle, torch
-from autokernel.runtime.stack import Stack, _boundary_transfers
+from autokernel.compiler.physical.transfers import _boundary_transfers
+from autokernel.runtime.stack import Stack
 from autokernel.price.machine import load as machine
 from autokernel.compiler.cost import Blocks
 from autokernel.compiler.ir.geometry import make_box

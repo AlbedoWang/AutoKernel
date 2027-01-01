@@ -255,7 +255,7 @@ def plan_group(g, tasks, ext_in_keys, ext_out_keys, meta_per_task, layouts=((), 
             sources = [b for name, b in made if name == t and covers(g, [b], box)]
             if len(sources) != 1:
                 raise NotImplementedError(f"{op.name}: expected one covering producer of {t} over {box}")
-            from autokernel.runtime.layout import axis_map
+            from autokernel.compiler.physical.layout import axis_map
             outer, = sources
             var, _ = made[t, outer]
             for dim, x in enumerate(leaves(g, t)):

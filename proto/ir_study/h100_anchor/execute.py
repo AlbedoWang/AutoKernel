@@ -71,7 +71,7 @@ from autokernel.runtime.executor import (
     _CU, _GROUPS, _M2D, _MemOp, _process_group, ce_blocks, Executor, mem_ops, memcpy2d, WAIT_VALUE_32,
     WRITE_VALUE_32,
 )
-from autokernel.runtime.layout import _canon, _order_atoms, ALIGN, axis_map, Layout, Piece, Replay, Tile
+from autokernel.compiler.physical.layout import _canon, _order_atoms, ALIGN, axis_map, Layout, Piece, Replay, Tile
 
 
 class _Timed:

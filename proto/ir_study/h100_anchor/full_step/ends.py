@@ -9,7 +9,7 @@ from autokernel.compiler.search.coarsen import coarsen
 from autokernel.compiler.search.spatial import SpatialSpace
 from autokernel.compiler.topology import remote
 from autokernel.price.machine import load
-from autokernel.runtime.layout import Replay
+from autokernel.compiler.physical.layout import Replay
 from proto.ir_study.common.cases import Case
 from binding import b, cb, case, g, s, updates, weights
 

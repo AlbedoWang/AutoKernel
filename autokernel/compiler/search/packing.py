@@ -10,6 +10,7 @@ import torch
 from autokernel.compiler import cost
 from autokernel.compiler.ir.geometry import project
 from autokernel.compiler.ir.tasks import Compute, Merge
+from autokernel.compiler.physical.repeated import RepeatedPlan
 from autokernel.compiler.topology import collective_time, pair_price, remote
 from autokernel.compiler.search.neighborhood import _lift
 from autokernel.compiler.search.ordering import _order
@@ -47,13 +48,8 @@ def _matrices(ex, wanted):
     ex._cut()
     if not wanted:
         return {}
-    ex.active = None
-    base, orders = ex.L, ex._matrix_orders()
     result = {}
-    for d in range(ex.world):
-        ex.rank, ex.L, ex.matrix_orders = d, base, orders.copy()
-        ex.bind(torch.empty(base.size[d], device="meta", dtype=torch.uint8), None, None)
-        ex._receiver_geometry()
+    for d in ex.meta_receivers():
         for i in wanted[d]:
             ex.L = ex.layouts[ex.phase[ex.node_of[i]]]
             views = ex._matrix(i, {})
@@ -343,10 +339,7 @@ def _alternatives(run, ex):
 
 def _parameter_stack(run):
     """Check the executor's actual parameter tiles before a run occupies a shortlist slot."""
-    from autokernel.compiler.artifacts import report_json
-    from autokernel.runtime.stack import Stack
-
-    ex = Stack(run.case, run.plan, report_json(run.report()), run.blocks, 0, run.mesh.world)
+    ex = RepeatedPlan.from_run(run)
     for t in run.case.params:
         for rank, box in run.plan.inputs.get(t, ()):
             tiles = ex.L.tiles[rank, t]

@@ -15,7 +15,7 @@ from autokernel.compiler.topology import remote
 from autokernel.compiler.cost import nbytes
 from autokernel.compiler.ir.tasks import Box, Compute
 from autokernel.compiler.artifacts import load, plan_from, plan_json, program_from_json, program_json
-from autokernel.runtime.layout import Replay
+from autokernel.compiler.physical.layout import Replay
 from autokernel.compiler.ir.block import OpMapping, BlockProgram
 from autokernel.compiler.lower import lower
 from binding import b, cb, bindings, g, instantiate, params, s, updates

@@ -12,10 +12,11 @@ import torch
 import torch.distributed as dist
 
 from autokernel.compiler.ir.geometry import _causal_square, covers, intersect, ivs, make_box, project, union_box
-from autokernel.compiler.ir.signature import CONTRACTING
 from autokernel.compiler.ir.tasks import Compute, Merge, leaves
 from autokernel.compiler.topology import WORLD
-from autokernel.runtime.layout import Layout, Replay, axis_map
+from autokernel.compiler.physical.layout import axis_map
+from autokernel.compiler.physical.plan import PhysicalPlan
+from autokernel.compiler.physical.views import TileViews
 
 
 class _M2D(ctypes.Structure):
@@ -111,19 +112,19 @@ def _process_group(members, world):
     return _GROUPS[key]
 
 
-class Executor:
+class Executor(TileViews):
+    """Bind one physical plan to a rank's CUDA buffers, streams and communicators."""
+
+    plan_type = PhysicalPlan
+
     def __init__(self, case, plan, s1, blocks, rank, world):
-        from autokernel.runtime.expression import TORCH_DT
+        p = self.physical = self.plan_type(case, plan, s1, blocks, rank, world)
         self.case, self.g, self.plan, self.s1, self.blocks = case, case.g, plan, s1, blocks
         self.rank, self.world = rank, world
-        g = self.g
-        self.rp = Replay(case, plan)
-        self.dtypes = {t: TORCH_DT[g.tensors[t].dtype] for t in g.tensors}
-        self.partial_outputs = defaultdict(dict)
-        self.fused, internal = self.fused_groups()
-        self.fused_fn = {}                  # node -> its compiled callable (fused_group.build_fused_callable)
-        self.L = Layout(case, plan, self.rp, self.dtypes, internal)
-        self.static = self.L
+        self.rp, self.dtypes, self.fused = p.rp, p.dtypes, p.fused
+        self.node_of, self.deps = p.node_of, p.deps
+        self.L = self.static = p.L
+        self.fused_fn = {}
         self.stats = Counter()
         self.constant_inputs = {}
         self.indexed_writes = {}
@@ -131,103 +132,8 @@ class Executor:
         self._node = None
         self.plan_order = False             # CE moves of a node in plan order instead of staggered (ce_order)
         self.reduced_away = set()           # id of a received partial an NCCL reduction folded into another
-        for i, tk in enumerate(plan.tasks):        # partial buffers, plan order (the same offsets on every rank)
-            for p in self.rp.writes[i]:
-                if p.cov is None:
-                    continue
-                if isinstance(tk, Merge):           # folded in place into the accumulator
-                    p.buf = self.rp.base(i).buf
-                    continue
-                op, out = self.rp.producer(p.tensor)
-                if out in op.stats:
-                    if out in self.blocks.live:
-                        p.buf = self.L.state(p, [(p.tensor, torch.float32)])
-                elif self.blocks._lse(op, out, p.cov):
-                    stat = next(o for o in op.outputs if o in op.stats)
-                    p.buf = self.L.state(p, [(p.tensor, torch.float32), (case.class_of[stat], torch.float32)])
-                else:
-                    p.buf = self.L.state(p, [(p.tensor, self.dtypes[p.tensor])])
-        # Only a terminal, rank-local fold may consume a private receive buffer.
         self.host_reductions = {}
         self.private_receives = {}
-        self.local_folds = set()
-        if world > WORLD:
-            other = set()
-            for j, reads in self.rp.reads.items():
-                local = isinstance(plan.tasks[j], Merge) and self.rp.writes[j][0].cov is None
-                for p, _ in reads:
-                    if p.received and p.cov is not None:
-                        (self.local_folds if local else other).add(p.maker)
-            self.local_folds.difference_update(other)
-        self.check_deps()
-        self.replica_moves = {i for gr in s1["groups"] if gr["chosen"] == "ce" and "nccl:all-reduce" in gr["options"]
-                              for i in gr["moves"]}
-        # every member set of the plan's NCCL collectives: its group, made here on every rank in one sorted order
-        self.groups = sorted({tuple(sorted(gr["members"])) for gr in s1["groups"] if gr["chosen"].startswith("nccl:")})
-
-    def fused_groups(self):
-        """S1's compute nodes of several tasks: {node: (members in replay order, external input keys [(tensor, need
-        box)], external output keys [(tensor, box)], per member dict(reads, writes, classes))} and the ids of the
-        group-internal pieces (values pieces every reader of which is a member of their maker's node and that no plan
-        output meets).  Every member: a Compute of a contraction-free op, distinct ops, complete values or
-        externally merged additive outputs held in the ordinary partial buffers"""
-        g, plan, rp = self.g, self.plan, self.rp
-        readers = defaultdict(set)
-        for i in range(len(plan.tasks)):
-            for p, _ in rp.reads[i]:
-                readers[id(p)].add(i)
-        outs = defaultdict(list)
-        for t, places in plan.outputs.items():
-            for dev, box in places:
-                outs[(dev, t)].append(make_box(g, dict(box.ranges)))
-        fused, internal = {}, set()
-        for k, nd in enumerate(self.s1["nodes"]):
-            if nd["kind"] != "compute" or len(nd["tasks"]) < 2:
-                continue
-            if self.world > WORLD and all(g.op_by_name(plan.tasks[j].op).kind == "einsum" for j in nd["tasks"]):
-                continue  # matrix products are realized directly by the training stack
-            members = sorted(nd["tasks"], key=lambda i: (plan.tasks[i].step, i))
-            mset = set(members)
-            for i in members:
-                c = plan.tasks[i]
-                if not isinstance(c, Compute) or g.op_by_name(c.op).kind in CONTRACTING:
-                    raise NotImplementedError(f"node {nd['name']}: task {i} is not a contraction-free compute")
-                op = g.op_by_name(c.op)
-                for out, piece in zip(op.outputs, rp.writes[i], strict=True):
-                    if piece.cov is None:
-                        continue
-                    if readers[id(piece)] & mset or not self.blocks.summed(op, out, piece.cov):
-                        raise NotImplementedError(f"node {k}: partial requires an external sum")
-                    key = piece.tensor, piece.box
-                    if key in self.partial_outputs[k]:
-                        raise ValueError(f"node {k}: duplicate output region")
-                    self.partial_outputs[k][key] = piece
-            if len({plan.tasks[i].op for i in members}) != len(members):
-                raise NotImplementedError(f"node {nd['name']}: several blocks of one op")
-            for i in members:
-                for p in rp.writes[i]:
-                    if p.cov is None and readers[id(p)] <= mset and not any(intersect(g, p.box, b) is not None
-                                                          for b in outs[(p.dev, p.tensor)]):
-                        internal.add(id(p))
-            ext_in, ext_out, meta = [], [], []
-            for i in members:
-                c = plan.tasks[i]
-                op = g.op_by_name(c.op)
-                reads = {}
-                for t in dict.fromkeys(op.inputs):
-                    reads[t] = need = project(g, op, c.region, t)
-                    pieces = [p for p, _ in rp.reads[i] if p.tensor == t]
-                    inner = [p for p in pieces if p.maker in mset]
-                    if inner and len(inner) != len(pieces):
-                        raise NotImplementedError(f"node {nd['name']}: task {i} reads {t} partly from the group")
-                    if not inner and (t, need) not in ext_in:
-                        ext_in.append((t, need))
-                writes = dict(zip(op.outputs, rp.writes[i]))
-                ext_out += [(p.tensor, p.box) for p in writes.values() if id(p) not in internal]
-                meta.append(dict(reads=reads, writes={o: p.box for o, p in writes.items()},
-                                 classes={o: p.tensor for o, p in writes.items()}))
-            fused[k] = (members, ext_in, ext_out, meta)
-        return fused, internal
 
     # ---- buffers
     def bind(self, arena, peer_arena, symm):
@@ -238,22 +144,6 @@ class Executor:
             return self.private_receives[id(tl)]
         base = self.arena if dev == self.rank else self.peer_arena[dev]
         return base.narrow(0, tl.offset, tl.nbytes).view(tl.dtype).view(tl.shape)
-
-    def maps(self, tl, box, dense=False):
-        """per axis the axis_map of box between tile tl and box's dense sorted order (dense: box -> tile)"""
-        g = self.g
-        return [axis_map(ivs(g, box, x), at, ivs(g, box, x)) if dense else axis_map(at, ivs(g, box, x), ivs(g, box, x))
-                for x, at in zip(tl.axes, tl.atoms)]
-
-    def view(self, tl, dev, box):
-        """box of tile tl on dev as one strided view in the box's sorted order, or None"""
-        mp = self.maps(tl, box)
-        if any(len(m) != 1 for m in mp):
-            return None
-        v = self.tensor(tl, dev)
-        for k, ((p, _, n),) in enumerate(mp):
-            v = v.narrow(k, p, n)
-        return v
 
     def read(self, tl, dev, box):
         """box of tile tl: a view, or a dense temporary filled by layout copies"""
@@ -293,89 +183,20 @@ class Executor:
         except RuntimeError:
             return x.reshape(shp), True
 
-    # ---- dependences: the replay against S1's nodes
-    def check_deps(self):
-        nodes = self.s1["nodes"]
-        self.node_of = {i: k for k, nd in enumerate(nodes) for i in nd["tasks"]}
-        if sorted(self.node_of) != list(range(len(self.plan.tasks))) or \
-                sum(len(nd["tasks"]) for nd in nodes) != len(self.plan.tasks):
-            raise ValueError("S1's nodes do not hold every plan task exactly once")
-        mine = defaultdict(set)
-        for i in range(len(self.plan.tasks)):
-            k = self.node_of[i]
-            for p, _ in self.rp.reads[i]:
-                if p.maker is not None and self.node_of[p.maker] != k:
-                    mine[k].add(self.node_of[p.maker])
-        if self.case.paired:
-            from autokernel.compiler.cost import _boundary_deps
-            for k, deps in _boundary_deps(self.case, self.plan, self.node_of, nodes, "X1", "dX1").items():
-                mine[k].update(deps)
-        bad = [k for k, nd in enumerate(nodes) if set(nd["deps"]) != mine[k]]
-        if bad:
-            nd = nodes[bad[0]]
-            raise ValueError(f"{len(bad)} nodes' dependences differ from S1's, e.g. node {bad[0]} {nd['name']}: "
-                             f"S1 {sorted(nd['deps'])}, replay {sorted(mine[bad[0]])}")
-        self.deps = mine
-
-    # ---- this rank's schedule
-    def _remote_edges(self):
-        """One cross-rank dependency before per-launch flag batching."""
-        nodes = self.s1["nodes"]
-        # A peer copy pulls from the writer's rank, even when both ranks participated in the collective.
-        # A collective waits locally for the operands of all its members through their PG launches.
-        for k, nd in enumerate(nodes):
-            ranks = {d for e, d in nd["res"] if e != "copy_src"}
-            for p in sorted(self.deps[k]):
-                writers = {d for e, d in nodes[p]["res"] if e != "copy_src"}
-                if nd["kind"] == "ce" and nodes[p]["kind"] == "nccl":
-                    src = self.plan.tasks[nd["tasks"][0]].src
-                    if src in writers:
-                        writers = {src}
-                if writers & ranks:
-                    continue
-                src, dst = min(writers), min(ranks)
-                yield k, p, src, dst
-
     def build(self, symm):
-        self.pgs = {key: _process_group(key, self.world) for key in self.groups}
-        nodes, r = self.s1["nodes"], self.rank
-        q = {e: sorted((k for k, nd in enumerate(nodes) if [e, r] in nd["res"]), key=lambda k: nodes[k]["order"])
-             for e in ("compute", "copy", "nccl")}
-        self.consumers = defaultdict(set)
-        self.remote = defaultdict(set)
-        per_dev, self.flag_of = Counter(), {}
-        for k, p, src, dst in self._remote_edges():
-            if src // symm.world != dst // symm.world:
-                raise ValueError(("remote flag dependency", k, p, src, dst))
-            key = dst, p, src
-            if key not in self.flag_of:
-                self.flag_of[key] = per_dev[dst]
-                per_dev[dst] += 1
-            if r == src:
-                self.consumers[p].add(dst)
-            if r == dst:
-                self.remote[k].add(self.flag_of[key])
-        self.nflags = max(per_dev.values(), default=0) + 1
+        self.physical.schedule(symm.world)
+        self._bind_queues(symm)
+
+    def _bind_queues(self, symm):
+        p = self.physical
+        self.pgs = {key: _process_group(key, self.world) for key in p.groups}
+        self.engine, self.order = p.engine, p.order
+        self.consumers, self.remote, self.flag_of = p.consumers, p.remote, p.flag_of
+        self.nflags = p.nflags
         self.flags, self.peer_flags = symm.flags(self.nflags)
-        self.events = {k: torch.cuda.Event() for e in q for k in q[e]}
-        self.engine = {k: e for e in q for k in q[e]}
-        pos, issued, order = {e: 0 for e in q}, set(), []
-        while any(pos[e] < len(q[e]) for e in q):
-            ready = []
-            for e in q:
-                if pos[e] < len(q[e]):
-                    k = q[e][pos[e]]
-                    if all(p in issued for p in self.deps[k] if self.local(p) and self.engine[p] != e):
-                        ready.append((nodes[k]["start"], nodes[k]["order"], e, k))
-            if not ready:
-                raise ValueError("the queues of this device wait for each other")
-            _, _, e, k = min(ready)
-            order.append((e, k))
-            issued.add(k)
-            pos[e] += 1
-        self.order = order
+        self.events = {k: torch.cuda.Event() for queue in p.queues.values() for k in queue}
         self.copy_stream = torch.cuda.Stream()
-        self.nccl_stream = torch.cuda.Stream() if q["nccl"] else None
+        self.nccl_stream = torch.cuda.Stream() if p.queues["nccl"] else None
         self.signal_stream = torch.cuda.Stream()
 
     def local(self, p):
@@ -499,7 +320,7 @@ class Executor:
         ins = [self.constant_inputs[t] if t in self.constant_inputs and not box.ranges
                else self.read(self.L.tile(dev, t, box), dev, box) for t, box in ext_in]
         outs, after = [], []
-        partials = self.partial_outputs.get(k, {})
+        partials = self.physical.partial_outputs.get(k, {})
         for t, box in ext_out:
             piece = partials.get((t, box))
             if piece is not None:
@@ -655,9 +476,6 @@ class Executor:
             else:
                 self.write(tl, box, val.reshape([sum(n for _, _, n in m) for m in self.maps(tl, box)]))
 
-    def fields(self, p):
-        return p.buf
-
     def merge(self, i):
         from autokernel.runtime import lib
         from autokernel.runtime.merge import lse_merge
@@ -668,7 +486,7 @@ class Executor:
         box = make_box(g, dict(mg.box.ranges))
         out, = self.rp.writes[i]
         op, o_name = self.rp.producer(mg.tensor)
-        if out.cov is None and any(p.maker in self.replica_moves for p in parts):
+        if out.cov is None and any(p.maker in self.physical.replica_moves for p in parts):
             # Every replica must sum the same BF16 partials in the same order. The local slot differs by rank.
             parts.sort(key=lambda p: sorted(b.ranges for b in p.cov))
             base = parts[0]
@@ -965,7 +783,7 @@ class Executor:
                 buf = None
             elif mv.dst == self.rank:
                 buf = None
-                if i in self.local_folds:
+                if i in self.physical.local_folds:
                     target, = self.rp.writes[i][0].buf
                     shape = self.dense_shape(mv.tensor, mv.box)
                     if tuple(shape) == tuple(target.shape) and target.dtype == self.dtypes[mv.tensor]:

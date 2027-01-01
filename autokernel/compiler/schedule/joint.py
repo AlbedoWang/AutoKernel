@@ -13,9 +13,10 @@ from autokernel.compiler import cost
 from autokernel.compiler.topology import collective_time, p2p_time, pair_price, remote
 from autokernel.compiler.ir.tasks import Compute, Move
 from autokernel.compiler.ir.geometry import ivs, project
-from autokernel.runtime.layout import axis_map
-from autokernel.compiler.artifacts import report_json
-from autokernel.runtime.stack import Stack, _direct_exchanges, _fill_gaps, _gradient_nodes
+from autokernel.compiler.physical.layout import axis_map
+from autokernel.compiler.physical.repeated import RepeatedPlan
+from autokernel.compiler.physical.transfers import _direct_exchanges, _gradient_nodes
+from autokernel.compiler.schedule.prefetch import _fill_gaps
 from autokernel.compiler.schedule.queues import _decode, _endpoints, _phase
 
 
@@ -46,9 +47,9 @@ def _physical(run, phases, loads, layers):
     """Price materialized layout copies and the actual phase-local receivers used by the executor."""
     g, blocks = run.g, run.blocks
     world = prod(dict(run.plan.mesh).values())
-    executor = Stack(run.case, run.plan, report_json(run.report()), blocks, 0, world)
-    sizes, packs, deliveries = executor._traffic(phases, loads, layers)
-    rp, layout = executor.rp, executor.L
+    physical = RepeatedPlan.from_run(run)
+    sizes, packs, deliveries = physical._traffic(phases, loads, layers)
+    rp, layout = physical.rp, physical.L
     nodes = [replace(n, dur=t) for n, t in zip(run.nodes, run.solo, strict=True)]
 
     def stream(size):
@@ -61,7 +62,7 @@ def _physical(run, phases, loads, layers):
             return 0.
         return sum(stream(2 * g.tensors[t].esize * prod(n for _, _, n in combo)) for combo in product(*maps))
 
-    retained, fixed = executor.retained, executor.fixed
+    retained, fixed = physical.retained, physical.fixed
     for k, node in enumerate(nodes):
         if node.kind != "nccl":
             continue
@@ -78,14 +79,14 @@ def _physical(run, phases, loads, layers):
             held = run._wire(node) * n / (n - 1)
             members = tuple(d for _, d in node.res)
             node.dur = collective_time(blocks.m, "all_gather", round(held), members)
-            if k not in executor.direct_gathers:
+            if k not in physical.direct_gathers:
                 scatter = Counter()
                 for j in node.tasks:
                     mv = run.tasks[j]
                     scatter[mv.dst] += stream(2 * cost.nbytes(g, mv.tensor, mv.box))
                 node.dur += max(scatter.values())
 
-    private = dict(_direct_exchanges(executor)) if remote(range(world)) else {}
+    private = dict(_direct_exchanges(physical)) if remote(range(world)) else {}
     for k, direct in private.items():
         node = nodes[k]
         size = run._wire(node)
@@ -98,10 +99,10 @@ def _physical(run, phases, loads, layers):
             node = nodes[k]
             if node.kind != "compute":
                 continue
-            if k in executor.fused:
-                members, inputs, outputs, _ = executor.fused[k]
+            if k in physical.fused:
+                members, inputs, outputs, _ = physical.fused[k]
                 dev = run.tasks[members[0]].dev
-                states = executor.partial_outputs.get(k, {})
+                states = physical.partial_outputs.get(k, {})
                 node.dur += sum(repack(dev, t, box) for t, box in inputs + outputs if (t, box) not in states)
                 continue
             copies = set()
@@ -117,7 +118,7 @@ def _physical(run, phases, loads, layers):
                         copies.add((task.dev, p.tensor, p.box))
             node.dur += sum(repack(*args) for args in copies)
             node.dur += sum(stream(2 * size) for size in packs.get(k, ()))
-    for k, count in executor._flag_launches().items():
+    for k, count in physical._flag_launches().items():
         nodes[k].dur += count * blocks.launch
     if retained:
         loads[1] = {k for k in loads[1] if run.tasks[nodes[k].tasks[0]].tensor not in retained}
@@ -125,10 +126,10 @@ def _physical(run, phases, loads, layers):
         nodes[k].dur = 0.
     paired = {}
     if remote(range(world)) and layers > 1:
-        from autokernel.runtime.efa_rma import layout as exchange_layout
+        from autokernel.compiler.physical.exchange import layout as exchange_layout
 
         repeated = loads[0] & loads[1]
-        slots, _ = exchange_layout(g, run.tasks, executor.s1["nodes"], world, layers, repeated | fixed)
+        slots, _ = exchange_layout(g, run.tasks, physical.s1["nodes"], world, layers, repeated | fixed)
         for k, node in enumerate(nodes):
             if node.kind != "nccl" or len(node.res) != 2 or k in fixed:
                 continue
@@ -151,7 +152,7 @@ def _physical(run, phases, loads, layers):
     # Charge a complete replicated send batch once, including all source
     # copies and the actual receiver views. The first reader needs the batch.
     leaders = {}
-    for k, group in executor.gather_batches.items():
+    for k, group in physical.gather_batches.items():
         leaders[k] = group[0]
         if k != group[0]:
             nodes[k].dur = 0.
@@ -168,7 +169,7 @@ def _physical(run, phases, loads, layers):
         loads[0].difference_update(leaders.keys() - set(leaders.values()))
         for k in phases[0]:
             nodes[k].deps = {leaders.get(p, p) for p in nodes[k].deps}
-    for k in _gradient_nodes(executor, private):
+    for k in _gradient_nodes(physical, private):
         nodes[k].res = tuple(("gradient", d) for _, d in nodes[k].res)
     return nodes, (sizes, paired)
 
