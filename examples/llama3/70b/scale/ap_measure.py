@@ -116,7 +116,7 @@ def run(export,dest,check,names):
 
 
 def run_tp(export,dest,check,names):
-    from tensor_parallel import parallelize
+    from examples.tensor_parallel import parallelize
 
     lora=any(k.endswith(".lora_a.weight") for k in export["layers"][0])
     with torch.device("meta"):
@@ -177,7 +177,7 @@ def _measure(pm,compiled,args,export,check,names,load,assemble,axes=None):
                     assert p.grad.placements==p.placements
                     grad=p.grad.full_tensor()
                 else:
-                    from tensor_parallel import full_gradient
+                    from examples.tensor_parallel import full_gradient
                     grad=full_gradient(p,axes[f"layers.{i}.layer.{name}"])
                 compare(i,k,grad)
                 del grad

@@ -19,8 +19,7 @@ What is exported (one torch.save file per case and S):
   cos, sin  the rotary tables above (fp32 [S, d]): execute.py --rotary takes them, so our plans run on these inputs
 Self-check: the upstream decoder layer built from `config`, loaded with `hf`, called as the tracer calls it
 (llama_torch._Layer) in fp32 on one GPU with X0 and the tables; its distance to `ref` is printed and saved.
-usage: python -m baselines.export OUT.pt --case {llama_prefill,deepseek_v3_prefill,deepseek_v3_decode} --seq S
-       (ak_env; unset LD_LIBRARY_PATH; PYTHONHASHSEED=0)"""
+usage: python -m baselines.export OUT.pt --case {llama_prefill,deepseek_v3_prefill,deepseek_v3_decode} --seq S"""
 import argparse
 import time
 

@@ -1,4 +1,4 @@
-"""Forward-only MLA adaptation of motiv/ap/ap_run.py on the project's native full-layer cases."""
+"""AutoParallel forward pass for the DeepSeek-V3 MLA layer."""
 import json,os,sys,time
 from pathlib import Path
 import torch
