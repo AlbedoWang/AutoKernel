@@ -1,5 +1,5 @@
-"""P3 baseline: DeepSpeed-Ulysses on one decoder layer -- the upstream Hugging Face layer the case traces (Llama-3-8B
-layer 0 for C4; DeepSeek-V3 layer 0, dense MLP + naive MLA, for C6), its core attention wrapped in upstream
+"""DeepSpeed-Ulysses on one decoder layer -- the upstream Hugging Face layer the case traces (Llama-3-8B
+layer 0 or DeepSeek-V3 layer 0 with dense MLP and naive MLA), its core attention wrapped in upstream
 deepspeed.sequence.layer.DistributedAttention (heads scattered, sequence gathered, local SDPA through transformers'
 sdpa_attention_forward, back), registered through transformers' AttentionInterface.  The numeric gate only (no timing).
 

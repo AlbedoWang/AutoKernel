@@ -56,14 +56,14 @@ def main():
     ap.add_argument("--trials", type=int, default=7)
     ap.add_argument("--profile", action="store_true", help="5 replays inside cudaProfilerStart / Stop (nsys), no timing")
     ap.add_argument("--no-check", action="store_true")
-    ap.add_argument("--rotary", help="native_baselines/export.py file whose cos / sin replace the seeded ones")
+    ap.add_argument("--rotary", help="baselines/export.py file whose cos / sin replace the seeded ones")
     ap.add_argument("--legacy-sublayer-override", action="store_true",
-                    help="allow legacy C2 and C5 sub-layer plans")
+                    help="allow legacy attention-only plans")
     args = ap.parse_args()
     from autokernel.mesh.ir import Mesh
     from workloads.cases import case
     case_name, mesh = target_of(args.plans, args.legacy_sublayer_override)
-    if Mesh(mesh).world > WORLD and case_name not in ("C4", "C7"):
+    if Mesh(mesh).world > WORLD and case_name not in ("llama_prefill", "deepseek_v3_decode"):
         ap.error("use the training entry point for multi-node training")
     rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))

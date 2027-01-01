@@ -1,4 +1,4 @@
-"""The DeepSeek-V3 (MLA) cases C5-C7 on the small instance (the structure test also builds the full one): cases.py,
+"""The DeepSeek-V3 (MLA) cases prefill attention, prefill and decode on the small instance (the structure test also builds the full one): cases.py,
 check.py under numerics v2 (tolerance 1e-9 against the fp64 reference), the decode step's cache write, the key-axis
 partials of the attentions with several score parts (the absorbed one included), resident-choice lowering through
 builders.Builder, and the MLA families of catalog.py, naive and absorbed (every generator's plan passes check and is
@@ -13,7 +13,7 @@ from autokernel.compiler.ir.tasks import Merge, Move
 from autokernel.compiler.ir.signature import signature
 from tests.compiler.test_check import _form, _one_device
 
-MLA = ("C5", "C6", "C7")
+MLA = ("deepseek_v3_prefill_attention", "deepseek_v3_prefill", "deepseek_v3_decode")
 GRID = [(c, m) for c in MLA for m in MESHES]
 NO_ABSORB = "the e-graph has no absorbed attention alternative (k = v without a head axis)"
 
@@ -42,18 +42,18 @@ def test_one_device_under_numerics_v2(name):
 
 
 def test_decode_contract_is_replicated():
-    """C7: the registry's decode contract -- hidden state and caches replicated in and out"""
-    cs = case("C7")
+    """deepseek_v3_decode: the registry's decode contract -- hidden state and caches replicated in and out"""
+    cs = case("deepseek_v3_decode")
     ins, outs = cs.io(MESHES[0])
     assert cs.sharded is None and set(outs) == {"X1", "Kc_0", "Vc_0"}
     assert all(not b.ranges for ps in (*ins.values(), *outs.values()) for _, b in ps)
 
 
 def test_decode_cache_write_split_over_keys():
-    """C7 on the flat mesh: every op replicated except the cache writes (point index_copy at the cache's last slot),
+    """deepseek_v3_decode on the flat mesh: every op replicated except the cache writes (point index_copy at the cache's last slot),
     each device writing its block of the key axis (only the last block holds the slot); the written caches are
     gathered where the rest of the layer and the contract need them"""
-    cs = case("C7")
+    cs = case("deepseek_v3_decode")
     g, mesh = cs.g, MESHES[0]
     R = C.roles(cs)
     b = Builder(cs, mesh, "cache write over keys", R.choice)
@@ -89,9 +89,9 @@ def _partials(cs, plan, att):
 
 @pytest.mark.parametrize("name", ["ring", "passq"])
 def test_multipart_attention_key_partials_prefill(name):
-    """C5, G' through each attention with several score parts: its partials over the key axis folded by the
+    """deepseek_v3_prefill_attention, G' through each attention with several score parts: its partials over the key axis folded by the
     online-softmax contract -- ring: merged on the device; pass-Q: moved to the query block's owner and merged there"""
-    cs = case("C5")
+    cs = case("deepseek_v3_prefill_attention")
     bad = []
     for att in _multipart(cs):
         plan = C.generate(cs, MESHES[0], name, choice=C.through(cs, att))
@@ -103,9 +103,9 @@ def test_multipart_attention_key_partials_prefill(name):
 
 
 def test_multipart_attention_key_partials_decode():
-    """C7, G' through each attention with several score parts: every op replicated but the attention, split over the
+    """deepseek_v3_decode, G' through each attention with several score parts: every op replicated but the attention, split over the
     cache's key axis on 8 devices; its partials reduced into its replicated readers (moved, folded by the contract)"""
-    cs = case("C7")
+    cs = case("deepseek_v3_decode")
     g, mesh, bad = cs.g, MESHES[0], []
     for att in _multipart(cs):
         R = C.roles(cs, C.through(cs, att))
@@ -137,7 +137,7 @@ def _packed(cs):
     raise AssertionError("no einsum alternative reads a resident class")
 
 
-@pytest.mark.parametrize("cn,name", [("C3", "sp"), ("C3", "tpsp"), ("C7", "tp|tp"), ("C7", "dpattn|dp")])
+@pytest.mark.parametrize("cn,name", [("llama_prefill_mlp", "sp"), ("llama_prefill_mlp", "tpsp"), ("deepseek_v3_decode", "tp|tp"), ("deepseek_v3_decode", "dpattn|dp")])
 @pytest.mark.parametrize("mesh", MESHES)
 def test_resident_choice_starts_where_read(cn, name, mesh):
     """G' through the packed gate / up projection with its packed weight taken as the resident parameter: the generator
@@ -156,9 +156,9 @@ def test_resident_choice_starts_where_read(cn, name, mesh):
 
 @pytest.mark.parametrize("mesh", MESHES)
 def test_resident_placed_by_name_is_gathered(mesh):
-    """C3, every op sequence-sharded under the packed G'; the packed weight placed by its parameter's name, block-sharded
+    """llama_prefill_mlp, every op sequence-sharded under the packed G'; the packed weight placed by its parameter's name, block-sharded
     over the devices along the hidden axis: the Builder holds it as its class and all-gathers it for its reader"""
-    cs = case("C3")
+    cs = case("llama_prefill_mlp")
     g = cs.g
     op, cls = _packed(cs)
     w = g.extraction.residents[cls]
@@ -213,9 +213,9 @@ def test_absorbed_families(cn, mesh):
 
 
 def test_roles_are_structural():
-    """C5 / C7: the token axis is the stream axis no op contracts (the sequence, the batch); one head axis, which tensor
+    """deepseek_v3_prefill_attention / deepseek_v3_decode: the token axis is the stream axis no op contracts (the sequence, the batch); one head axis, which tensor
     parallelism splits; not the latent rank r (a norm reduces it) nor the key, token or hidden axes"""
-    for cn, seq, key in (("C5", "s", "s_k"), ("C7", "b", "k")):
+    for cn, seq, key in (("deepseek_v3_prefill_attention", "s", "s_k"), ("deepseek_v3_decode", "b", "k")):
         R = C.roles(case(cn))
         assert (R.seq, R.key, R.hidden) == (seq, key, "e")
         assert len(R.heads) == 1 and set(R.heads) <= R.model
@@ -244,11 +244,11 @@ def _gemms(cs, R, ops, kind):
 
 @pytest.mark.parametrize("mesh", MESHES)
 def test_mla_prefill_definitions(mesh):
-    """C5: tpsp (heads, the column projections' inputs -- the query latent and the KV latent -- all-gathered, the
+    """deepseek_v3_prefill_attention: tpsp (heads, the column projections' inputs -- the query latent and the KV latent -- all-gathered, the
     output projection's partial reduce-scattered), ulysses, agkv, ring as for Llama; aglatent: the attention over its
     query block, K / V never moved, only tensors without a head axis moved (all-gathered over all dims), and every op
     with a head axis that reads a gathered tensor unbound (K / V recomputed replicated from the latent)"""
-    cs = case("C5")
+    cs = case("deepseek_v3_prefill_attention")
     g = cs.g
     R, q, kv, out = _roles(cs)
     dims = frozenset(u for u, _ in mesh)
@@ -281,10 +281,10 @@ def test_mla_prefill_definitions(mesh):
 
 @pytest.mark.parametrize("mesh", MESHES)
 def test_mla_decode_definitions(mesh):
-    """C7: tp|tp -- the attention over heads, the cache writes unbound (replicated), the caches never moved, the row
+    """deepseek_v3_decode: tp|tp -- the attention over heads, the cache writes unbound (replicated), the caches never moved, the row
     projections' partials all-reduced; dpattn|tp -- the attention over the batch, the cache writes unbound with their
     sources all-gathered, the caches never moved, the attention block's output all-gathered for the MLP"""
-    cs = case("C7")
+    cs = case("deepseek_v3_decode")
     g = cs.g
     R, q, kv, out = _roles(cs)
     dims = frozenset(u for u, _ in mesh)
@@ -309,12 +309,12 @@ def test_mla_decode_definitions(mesh):
 
 @pytest.mark.parametrize("mesh", MESHES)
 def test_absorbed_definitions(mesh):
-    """the absorbed families: K / V of the absorbed attention are the latent and k_pe (no head axis).  C5 tpsp[absorb]
+    """the absorbed families: K / V of the absorbed attention are the latent and k_pe (no head axis).  deepseek_v3_prefill_attention tpsp[absorb]
     -- the attention over heads, K / V all-gathered (the latent replicated), the output projection's partial
     reduce-scattered; agkv[absorb] -- the attention over its query block, K / V all-gathered; ring[absorb] -- K / V
-    rotate.  C7 tp[absorb]|tp -- the attention over heads, the caches never moved; dpattn[absorb]|tp -- over the batch"""
+    rotate.  deepseek_v3_decode tp[absorb]|tp -- the attention over heads, the caches never moved; dpattn[absorb]|tp -- over the batch"""
     dims = frozenset(u for u, _ in mesh)
-    cs = case("C5")
+    cs = case("deepseek_v3_prefill_attention")
     R = C.roles(cs, C.through(cs, C.absorbed(cs)))
     o = cs.g.op_by_name(R.attention)
     kv = [t for t in dict.fromkeys(o.inputs) if R.key in C._view(cs.g, o, t)]
@@ -331,7 +331,7 @@ def test_absorbed_definitions(mesh):
     ops, moves, _ = _parts(cs, mesh, "ring" + C.ABSORB)
     assert ops[R.attention][1] == {R.key: dims} and all(moves[(t, "rotation")] == dims for t in kv)
 
-    cs = case("C7")
+    cs = case("deepseek_v3_decode")
     R = C.roles(cs, C.through(cs, C.absorbed(cs)))
     g = cs.g
     caches = {t for op in R.attn if g.op_by_name(op).kind == "scatter"

@@ -7,5 +7,5 @@ with torch.no_grad():
     x = torch.empty((1, seq, cfg.hidden_size), device="cuda", dtype=torch.float32)
     positions = torch.arange(seq, device="cuda").unsqueeze(0)
     cos, sin = model.rotary_emb.float().cuda()(x, positions)
-    torch.save(dict(config=cfg.to_dict(), cos=cos[0].cpu(), sin=sin[0].cpu()), "c8-rotary.pt")
+    torch.save(dict(config=cfg.to_dict(), cos=cos[0].cpu(), sin=sin[0].cpu()), "rotary.pt")
     print(cfg, cos.shape, sin.shape)

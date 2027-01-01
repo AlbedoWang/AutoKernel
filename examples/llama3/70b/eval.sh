@@ -20,7 +20,7 @@ if [[ $engine == tt ]]; then
     fi
 fi
 python "$here/rotary.py"
-sha256sum *.py case.pkl.gz c8-rotary.pt
+sha256sum *.py case.pkl.gz rotary.pt
 if [[ $task == training ]]; then
     test -d "$run/inputs/tt-raw"
     ln -s "$run/inputs/tt-raw" tt-raw

@@ -1,5 +1,5 @@
-"""The S1 plan pricer (common/cost.py) on the full-size traced cases (Llama-3-8B layer at S = 32768: C2; DeepSeek-V3
-layer 0 prefill at 32768: C5), IR C programs of the catalog families lowered at full size, machine h100x8.  Model
+"""The S1 plan pricer (common/cost.py) on the full-size traced cases (Llama-3-8B layer at S = 32768: llama_prefill_attention; DeepSeek-V3
+layer 0 prefill at 32768: deepseek_v3_prefill_attention), IR C programs of the catalog families lowered at full size, machine h100x8.  Model
 values only.
 
 T1 prices agree with IR-0 on the work both price: every block of an SPMD family (one spatial digit, no time digit)
@@ -62,8 +62,8 @@ def _attention_sizes(g, op, tiling):
     return inst, score, value
 
 
-@pytest.mark.parametrize("name,family", [("C2", "ulysses"), ("C2", "agkv"), ("C2", "tpsp"), ("C5", "ulysses"),
-                                         ("C5", "tpsp"), ("C5", "tpsp" + C.ABSORB), ("C5", "agkv" + C.ABSORB)])
+@pytest.mark.parametrize("name,family", [("llama_prefill_attention", "ulysses"), ("llama_prefill_attention", "agkv"), ("llama_prefill_attention", "tpsp"), ("deepseek_v3_prefill_attention", "ulysses"),
+                                         ("deepseek_v3_prefill_attention", "tpsp"), ("deepseek_v3_prefill_attention", "tpsp" + C.ABSORB), ("deepseek_v3_prefill_attention", "agkv" + C.ABSORB)])
 def test_spmd_blocks_equal_ir0(name, family, machine):
     """Check the minimum over legal IR-0 calls, including live output copies for regional attention."""
     m, tab = machine
@@ -118,7 +118,7 @@ def _ring(cs, choice=None):
     return op, library_op(g, op), ring, derive_steps(g, op, ring)
 
 
-@pytest.mark.parametrize("name", ["C2", "C5"])
+@pytest.mark.parametrize("name", ["llama_prefill_attention", "deepseek_v3_prefill_attention"])
 def test_piece_compute_plus_regional_terms(name, machine):
     """S1's copy of the per-piece compute lines (cost._piece_compute) + the region clear (serial.py:85-91) + the
     per-piece regional merges (:98-101), recomputed here, == IR-0's _causal_piece_time on every ring step's pieces"""
@@ -149,7 +149,7 @@ def test_piece_compute_plus_regional_terms(name, machine):
     assert steps == 8 * 9 // 2
 
 
-@pytest.mark.parametrize("name", ["C2", "C5"])
+@pytest.mark.parametrize("name", ["llama_prefill_attention", "deepseek_v3_prefill_attention"])
 def test_ring_steps_equal_ir0(name, machine):
     """every ring step writing a partial: S1's step compute + its accumulate fold == IR-0's _library_compute of the
     serial ring (serial.py:279-354).  S1 folds r times on device r (its first block is the accumulator), IR-0 r + 1
@@ -192,7 +192,7 @@ def test_score_part_ring_fold_equals_ir0(machine):
     IR-0's state_bytes of the IR-0 ring (the step compute differs: IR-0's pair rate comes from its query-sharded
     leaf)"""
     m, tab = machine
-    cs, prog, plan = _plan("C5", FLAT, "ring" + C.ABSORB)
+    cs, prog, plan = _plan("deepseek_v3_prefill_attention", FLAT, "ring" + C.ABSORB)
     g = cs.g
     op, lop, ring, sp = _ring(cs, dict(prog.graph_selection))
     lse = [o for o, rule in sp.out_rule.items() if rule == "accumulate" and sp.contract.get(o) is not None
@@ -220,7 +220,7 @@ def _check_transfer(g, m, grp, tr):
 
 def test_move_groups_equal_ir0(machine):
     m, tab = machine
-    cs, _, plan = _plan("C2", FLAT, "ulysses")
+    cs, _, plan = _plan("llama_prefill_attention", FLAT, "ulysses")
     g, R = cs.g, C.roles(cs)
     report = price(cs, plan, m, tab)
     att = g.op_by_name(R.attention)
@@ -230,12 +230,12 @@ def test_move_groups_equal_ir0(machine):
                         derive_transfer(g, t, sharded(g, t, "u", R.seq), sharded(g, t, "u", R.heads[0])))
     _check_transfer(g, m, _group(report, out, "all-to-all"),
                     derive_transfer(g, out, sharded(g, out, "u", R.heads[0]), sharded(g, out, "u", R.seq)))
-    cs, _, plan = _plan("C2", FLAT, "agkv")
+    cs, _, plan = _plan("llama_prefill_attention", FLAT, "agkv")
     report = price(cs, plan, m, tab)
     for t in dict.fromkeys(att.inputs[1:]):
         _check_transfer(g, m, _group(report, t, "all-gather"),
                         derive_transfer(g, t, sharded(g, t, "u", R.seq), replicated(g, t)))
-    cs, prog, plan = _plan("C2", FLAT, "tpsp")
+    cs, prog, plan = _plan("llama_prefill_attention", FLAT, "tpsp")
     report = price(cs, plan, m, tab)
     row, = [f.op for f in prog.mappings if C._gemm_kind(R, g, f.op, cs.params) == "row"]
     t = cs.class_of[g.op_by_name(row).outputs[0]]
@@ -245,9 +245,9 @@ def test_move_groups_equal_ir0(machine):
 
 
 # ----------------------------------------------------------------------------------------------- T2
-SEMANTICS = [("C2", FLAT, "ulysses", {}), ("C2", FLAT, "ring", {}), ("C2", FLAT, "agkv", {}),
-             ("C2", FLAT, C.MERCURY_HYBRID, {}), ("C2", FLAT, "tpsp", {}), ("C2", MESHES[1], "usp", dict(head_dim="a")),
-             ("C5", FLAT, "tpsp", {}), ("C5", FLAT, "ring", {}), ("C5", FLAT, "agkv" + C.ABSORB, {})]
+SEMANTICS = [("llama_prefill_attention", FLAT, "ulysses", {}), ("llama_prefill_attention", FLAT, "ring", {}), ("llama_prefill_attention", FLAT, "agkv", {}),
+             ("llama_prefill_attention", FLAT, C.MERCURY_HYBRID, {}), ("llama_prefill_attention", FLAT, "tpsp", {}), ("llama_prefill_attention", MESHES[1], "usp", dict(head_dim="a")),
+             ("deepseek_v3_prefill_attention", FLAT, "tpsp", {}), ("deepseek_v3_prefill_attention", FLAT, "ring", {}), ("deepseek_v3_prefill_attention", FLAT, "agkv" + C.ABSORB, {})]
 
 
 @pytest.mark.parametrize("name,mesh,family,knobs", SEMANTICS)
@@ -289,7 +289,7 @@ def test_timeline_semantics(name, mesh, family, knobs, machine):
 def test_group_kernel_saves_the_fusion_savings(machine):
     """the contraction-free ops ahead of the first contraction (the input RMSNorm) in one kernel per device"""
     m, tab = machine
-    cs, prog, plan = _plan("C2", FLAT, "agkv")
+    cs, prog, plan = _plan("llama_prefill_attention", FLAT, "agkv")
     g, choice = cs.g, {**cs.choice, **dict(prog.graph_selection)}
     ops = computed(cs, choice)
     first = next(k for k, o in enumerate(ops) if g.op_by_name(o).kind in CONTRACTING)
@@ -325,5 +325,5 @@ def test_group_kernel_saves_the_fusion_savings(machine):
                                            for plan_task in (fplan.tasks[i] for i in nd.tasks)) - expect[dev],
                                        rel=1e-12)
     assert base.makespan - mine.makespan == pytest.approx(expect[mine.critical], rel=1e-9)
-    print(f"C2 agkv, {len(group)} ops in one kernel per device: makespan {base.makespan * 1e3:.4f} -> "
+    print(f"llama_prefill_attention agkv, {len(group)} ops in one kernel per device: makespan {base.makespan * 1e3:.4f} -> "
           f"{mine.makespan * 1e3:.4f} ms, savings {expect[mine.critical] * 1e6:.2f} us (model)")

@@ -1,6 +1,5 @@
-"""P3 baselines: TorchTitan (main, ~/torchtitan) tensor parallel with sequence parallel, synchronous or async, on one
-decoder layer -- C4: the Llama-3 8B flavor's block (torchtitan/models/llama3/flavors.py _8b); C6: the DeepSeek-V3
-671B flavor's layer 0 (dense MLP + MLA, torchtitan/models/deepseek_v3/flavors.py _671b).  The numeric gate only.
+"""TorchTitan synchronous and asynchronous tensor parallelism with sequence parallelism.
+Run one Llama 3 8B block or DeepSeek-V3 layer 0 (dense MLP and MLA) for numerical validation.
 
 Recipe (upstream entry points): the flavor's model config with its first layer only, built on meta under
 ParallelismContext.activate_spmd and parallelized by BaseModel.parallelize (each module's sharding_config: wqkv / w13 /
@@ -14,7 +13,7 @@ Fields set to the traced Hugging Face config (rule 1; printed with the table): R
 rope_theta (the flavors use Llama-3.1 / YaRN scaling), the context length S.
 Weights: the export's HF-named layer weights through the model's own StateDictAdapter.from_hf (Llama: q / k rows
 reverse-permuted to TorchTitan's interleaved RoPE pairs; fused wqkv / w13), each DTensor parameter given its
-local block (compute_local_shape_and_global_offset).  C6 with rope_interleave False in the HF config: the rope rows
+local block (compute_local_shape_and_global_offset).  DeepSeek-V3 with rope_interleave False in the HF config: the rope rows
 of q_b_proj and kv_a_proj_with_mqa are first put in the interleaved order the adapter's HF checkpoint convention has.
 Attention (inner attention of the flavor's attn_backend):
   varlen_cudnn    VarlenInnerAttention with sdpa_backends ["CUDNN_ATTENTION"] (matched to execute.py)

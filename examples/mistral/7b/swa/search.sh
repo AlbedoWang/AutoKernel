@@ -9,7 +9,7 @@ case ${1-8} in
 esac
 source "$(dirname "$0")/../../../common.sh"
 for mesh in "${meshes[@]}"; do
-    python -u -m examples.e2e "full-$mesh" --case C4 --mesh "$mesh" --search-only
+    python -u -m examples.e2e "full-$mesh" --case llama_prefill --mesh "$mesh" --search-only
 done
 python "$workload/prepare.py" "${meshes[@]}" >selection.log
 sha256sum full-*/winner.json winner.json >frozen.sha256

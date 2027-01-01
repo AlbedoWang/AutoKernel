@@ -1,7 +1,7 @@
 """The GQA attention of a Llama-3-70B training layer, on both upstream front ends that trace one (the T1 plan's one
 regression test, decision 3):
   hf     the llama_layer_train workload (workloads/llama_torch.build_layer_train: Hugging Face LlamaDecoderLayer, q / k /
-         v projections apart, GQA by K / V repetition) at cases.CONFIGS' C8 widths
+         v projections apart, GQA by K / V repetition) at the full llama_layer_train widths
   titan  the llama_train workload at TorchTitan's 70B flavor, one layer (workloads/titan_train.build: the fused per-KV-head
          QKV projection, whose query slots the importer reads as a window -- an INNER query axis)
 For every attention and attention_bwd op: the library roles of its query (runtime/dispatch.attention_roles) hold 64

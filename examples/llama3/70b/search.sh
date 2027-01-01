@@ -7,5 +7,5 @@ case ${1:-8} in
     *) echo 'Expected 2, 4, 8 or 16 GPUs' >&2; exit 2 ;;
 esac
 source "$(dirname "$0")/../../../common.sh"
-python -u -m examples.e2e search --case C8 --mesh "$mesh" --search-only
+python -u -m examples.e2e search --case llama_layer_train --mesh "$mesh" --search-only
 sha256sum search/{winner.json,case.pkl.gz} >frozen.sha256

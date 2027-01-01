@@ -61,11 +61,11 @@ def _one_device(c, scatter=lambda r: r):
 
 
 def _split_attention(remote=False, twice=False, cut_inner=False):
-    """C2 on device 0 with the attention computed in two halves of its key axis and merged (the online softmax
+    """llama_prefill_attention on device 0 with the attention computed in two halves of its key axis and merged (the online softmax
     contract).  remote: the second half on device 1, the first half's partial moved there and merged there, the
     attention output moved back; twice: the first half computed twice; cut_inner: the first half also cut over the
     attention's other contract axis"""
-    c = case("C2")
+    c = case("llama_prefill_attention")
     g, ops = c.g, _computed(c)
     att, = (g.op_by_name(n) for n in ops if g.op_by_name(n).kind == "attention")
     i, outs, n = ops.index(att.name), [c.class_of[o] for o in att.outputs], g.axes[KEY].size
@@ -88,19 +88,19 @@ def _split_attention(remote=False, twice=False, cut_inner=False):
     return c, _on_device0(c, body, step + 1)
 
 
-@pytest.mark.parametrize("name", ["C2", "C3", "C4"])
+@pytest.mark.parametrize("name", ["llama_prefill_attention", "llama_prefill_mlp", "llama_prefill"])
 def test_small_stands_for_full(name):
     assert _form(case(name)) == _form(case(name, "full"))
 
 
-@pytest.mark.parametrize("name", ["C2", "C3", "C4"])
+@pytest.mark.parametrize("name", ["llama_prefill_attention", "llama_prefill_mlp", "llama_prefill"])
 def test_one_device(name):
     rep = check(case(name), _one_device(case(name)))
     assert rep.ok, rep
 
 
 def test_sequence_parallel_mlp():
-    c = case("C3")
+    c = case("llama_prefill_mlp")
     ins, outs = c.io(FLAT)
     p = Plan(c.name, FLAT, inputs={**ins, **{w: [(r, Box()) for r in range(W)] for w in c.params}}, outputs=outs)
     p.tasks = [Compute(r, n, b, 0, n) for r, b in ins[c.inputs[0]] for n in _computed(c)]
@@ -119,12 +119,12 @@ def _part(size, n, i):
 
 
 def _head_parallel(ring=False):
-    """C2 on the flat mesh: the inputs all-gathered, device r computes the query heads of its block of the two head
+    """llama_prefill_attention on the flat mesh: the inputs all-gathered, device r computes the query heads of its block of the two head
     axes (the second split as far as the mesh allows, the first over the remaining devices), with their key / value
     heads, through the output projection, whose partial over the head axes (two contract axes, nested sums) is
     reduce-scattered over the sequence: directly, or around the ring (hop t forwards a block's accumulator of t
     devices' heads, a union of head blocks that is not a box)"""
-    c = case("C2")
+    c = case("llama_prefill_attention")
     g, (ins, outs) = c.g, c.io(FLAT)
     (out,), ops = c.outputs, _computed(c)
     last = c.choice[out]
@@ -157,11 +157,11 @@ def _head_parallel(ring=False):
 
 
 def _zigzag_ring(skip_diagonal=False):
-    """C2 on the flat mesh with the attention as a zigzag causal ring: device r of W owns query / key chunks r and
+    """llama_prefill_attention on the flat mesh with the attention as a zigzag causal ring: device r of W owns query / key chunks r and
     2W - 1 - r of 2W, the key / value chunks travel one device per step, the blocks whose keys all follow every
     query are not computed, and each step's partials are merged into each query chunk's accumulator;
     skip_diagonal: the partly masked diagonal blocks are not computed either"""
-    c = case("C2")
+    c = case("llama_prefill_attention")
     g, (ins, outs) = c.g, c.io(FLAT)
     ops = _computed(c)
     att, = (g.op_by_name(n) for n in ops if g.op_by_name(n).kind == "attention")
@@ -204,9 +204,9 @@ def test_zigzag_causal_ring_attention():
 
 
 def test_tensor_and_sequence_parallel_mlp_on_2d_mesh():
-    """C3 on ((a, 2), (b, 4)): device (a, b) gathers the token blocks of the ranks sharing its b, runs the MLP on them
+    """llama_prefill_mlp on ((a, 2), (b, 4)): device (a, b) gathers the token blocks of the ranks sharing its b, runs the MLP on them
     over part a of the intermediate axis, and reduce-scatters the down projection's partial over a"""
-    c = case("C3")
+    c = case("llama_prefill_mlp")
     g, ins, outs = c.g, *c.io(A2B4)
     (res,), (out,) = c.inputs, c.outputs
     ops, last = _computed(c), c.choice[out]
@@ -234,7 +234,7 @@ def test_tensor_and_sequence_parallel_mlp_on_2d_mesh():
 
 
 def _missing_move():
-    c = case("C3")
+    c = case("llama_prefill_mlp")
     p = _one_device(c)
     p.tasks = [t for t in p.tasks if not (isinstance(t, Move) and t.step == 0 and t.src == 3)]
     return c, p
@@ -243,7 +243,7 @@ def _missing_move():
 @pytest.mark.parametrize("plan, violation", [
     (_missing_move, "V2"),
     (lambda: _split_attention(twice=True), "V1"),
-    (lambda: (case("C3"), _one_device(case("C3"), lambda r: (r + 1) % W)), "V4"),
+    (lambda: (case("llama_prefill_mlp"), _one_device(case("llama_prefill_mlp"), lambda r: (r + 1) % W)), "V4"),
     (lambda: _split_attention(cut_inner=True), "unsupported"),
     (lambda: _zigzag_ring(skip_diagonal=True), "V2"),
 ], ids=["missing_move", "partial_twice", "wrong_placement", "partial_over_two_axes", "kept_block_skipped"])

@@ -154,8 +154,7 @@ class SpatialMILP(MILP):
         m = self.m = gp.Model("stage1")
         m.Params.Threads = len(os.sched_getaffinity(0)) if remote(range(Mesh(S.mesh).world)) else threads
         m.Params.OutputFlag = 0
-        m.Params.Method = method        # root LP: 3 deterministic concurrent (M2c: barrier 53.5 s, dual simplex 2.2
-                                        # s on C6 2x4; barrier 3-9 s, dual simplex 4-32 s on C4 2x4)
+        m.Params.Method = method
         self.world = Mesh(S.mesh).world
         devs = range(self.world)
         ops = list(cs.ops)
@@ -501,13 +500,9 @@ def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lam
     """-> (skeletons, static_spmd_baseline, stats).  Over the SpatialSpace with `dominated` options pruned: first the
     static SPMD baselines (`static_spmd`), then per lambda one solve of min T + lambda CE_max + 1e-3 Comm_sum with
     Gurobi's solution pool (SpatialMILP.pool_run: PoolSearchMode `pool_mode`, `pool` solutions, distinct in the
-    contracting MacroOps' options; mode 0, the incumbents met, M2c: modes 1 / 2 keep presolve from its reductions --
-    C6 2x4 presolved 124k rows / 3.4M nonzeros against 47k / 0.59M -- and the root LP does not end in 30 s), started
-    from the free-G' static SPMD solution (a MIP start), keeping up to k_per_lambda solutions with distinct
-    contracting projections, best objective first; with `fallback`, when the pool has fewer, single solves with
-    no-good cuts on the projections found (the previous path) until k_per_lambda or infeasible -- off by default
-    (M2c: a no-good cut keeps presolve from its reductions as pool modes 1 / 2 do, and on C6 2x4 those solves end at
-    the time limit with their root LP unsolved and a 99% gap).  Solutions
+    contracting MacroOps' options). Start from the free-G' static SPMD solution and keep up to k_per_lambda
+    distinct contracting projections in objective order. With fallback enabled, use no-good cuts to find
+    additional projections when the pool has too few. Solutions are
     deduped across lambdas (same options and G') and unpacked.  stats: pruning, model size, every solve's record, the
     MIP start's log lines"""
     t0 = time.time()

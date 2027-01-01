@@ -18,15 +18,24 @@ from autokernel.compiler.search import space as S
 from autokernel.compiler.ir.block import LOCAL, AxisSplit, OpMapping, check_family
 from autokernel.compiler.lower import computed, lower
 
-GRID = [(c, m) for c in ("C2", "C3", "C4") for m in MESHES]
-KNOBS = [("C2", "ring", dict(zigzag=True)), ("C2", "ring", dict(carried=True)), ("C2", "passq", dict(zigzag=True)),
-         ("C2", "agkv", dict(zigzag=True)), ("C2", "fsdp+ring", dict(zigzag=True)), ("C2", "asynctp", dict(chunks=4)),
-         ("C2", "domino", dict(chunks=4)), ("C3", "asynctp", dict(chunks=4)), ("C3", "domino", dict(chunks=4)),
-         ("C4", "ring|tpsp", dict(zigzag=True)), ("C4", "asynctp|asynctp", dict(chunks=4)),
-         ("C4", "domino-layer", dict(chunks=4))]
-OUTSIDE = [("C2", m, P.heads_x_agkv) for m in MESHES[1:]] + [("C4", m, P.heads_x_agkv) for m in MESHES[1:]] + \
-          [("C3", m, P.tp_x_sp) for m in MESHES[1:]] + [("C4", m, P.tp_x_sp) for m in MESHES[1:]] + \
-          [("C2", m, P.head_chunked_ulysses) for m in MESHES] + [("C3", m, P.cm_asynctp) for m in MESHES]
+GRID = [(c, m) for c in ("llama_prefill_attention", "llama_prefill_mlp", "llama_prefill") for m in MESHES]
+KNOBS = [
+    ("llama_prefill_attention", "ring", dict(zigzag=True)),
+    ("llama_prefill_attention", "ring", dict(carried=True)),
+    ("llama_prefill_attention", "passq", dict(zigzag=True)),
+    ("llama_prefill_attention", "agkv", dict(zigzag=True)),
+    ("llama_prefill_attention", "fsdp+ring", dict(zigzag=True)),
+    ("llama_prefill_attention", "asynctp", dict(chunks=4)),
+    ("llama_prefill_attention", "domino", dict(chunks=4)),
+    ("llama_prefill_mlp", "asynctp", dict(chunks=4)),
+    ("llama_prefill_mlp", "domino", dict(chunks=4)),
+    ("llama_prefill", "ring|tpsp", dict(zigzag=True)),
+    ("llama_prefill", "asynctp|asynctp", dict(chunks=4)),
+    ("llama_prefill", "domino-layer", dict(chunks=4)),
+]
+OUTSIDE = [("llama_prefill_attention", m, P.heads_x_agkv) for m in MESHES[1:]] + [("llama_prefill", m, P.heads_x_agkv) for m in MESHES[1:]] + \
+          [("llama_prefill_mlp", m, P.tp_x_sp) for m in MESHES[1:]] + [("llama_prefill", m, P.tp_x_sp) for m in MESHES[1:]] + \
+          [("llama_prefill_attention", m, P.head_chunked_ulysses) for m in MESHES] + [("llama_prefill_mlp", m, P.cm_asynctp) for m in MESHES]
 
 
 def _in_space(cs, mesh, prog):
@@ -77,7 +86,7 @@ def test_knobs(cn, name, knobs, mesh):
     assert not bad
 
 
-@pytest.mark.parametrize("cn", ["C2", "C4"])
+@pytest.mark.parametrize("cn", ["llama_prefill_attention", "llama_prefill"])
 @pytest.mark.parametrize("mesh", MESHES)
 def test_mercury_hybrid(cn, mesh):
     """representable (passes, no family, the reference plan's signature) and reachable (inside the generated space)"""
@@ -98,7 +107,7 @@ def test_outside_the_catalog(cn, mesh, write):
 def test_rewrite_only_is_the_family_plus_a_rewrite(mesh):
     """the ring with G' = the merged QKV projection: no family (op names enter the signature), but every op both plans
     compute has the same entry and the moves and shared loops are the ring's: the family plus a rewrite"""
-    cs = case("C2")
+    cs = case("llama_prefill_attention")
     bad, plan = _verdict(cs, mesh, P.ring_merged_qkv(cs, mesh), "ring_merged_qkv", None)
     assert not bad
     ring = signature(cs, C.generate(cs, mesh, "ring"))
@@ -131,7 +140,7 @@ RULES = [  # (rule, what the rule forbids, digits of the attention family on the
 
 @pytest.mark.parametrize("rule,what,digits", RULES, ids=[f"{r}-{w}" for r, w, _ in RULES])
 def test_rules_forbid(rule, what, digits):
-    cs = case("C2")
+    cs = case("llama_prefill_attention")
     R, o = _att(cs)
     with pytest.raises(Illegal, match=f"^{rule} "):
         check_family(cs.g, {"u": 8}, OpMapping(o.name, digits(R, o)))
@@ -140,7 +149,7 @@ def test_rules_forbid(rule, what, digits):
 def test_route_and_kernel_rules_forbid():
     """C7: relaying an input no shifted time digit walks (K / V of a ring shifted by the key axis itself), a carried
     kernel without time"""
-    cs = case("C2")
+    cs = case("llama_prefill_attention")
     R, o = _att(cs)
     kv = [t for t in o.inputs if R.key in set(o.spec["rename"].get(t, {}).values())]
     relay = OpMapping(o.name, (AxisSplit(R.key, 8, "u"), AxisSplit(R.seq, 8, "t0", shift=(0,))), routing=((kv[0], "relay"),))
@@ -156,7 +165,7 @@ def test_counts_match_closed_forms(mesh):
     """for every op whose axes divisibility does not bind (every splittable axis divisible by 2^7, the largest product
     one axis can take: 3 spatial bits + two time digits; all ops but those over the 8 KV / 4 query-per-KV head axes),
     the enumerated skeletons and signature entries equal the closed forms"""
-    cs = case("C4")
+    cs = case("llama_prefill")
     g = cs.g
     checked = 0
     for op in cs.ops:
@@ -177,7 +186,7 @@ def test_counts_match_closed_forms(mesh):
 def test_multiplicity_matches_explicit_enumeration(mesh):
     """space.multiplicity (knobs counted analytically) equals the explicit families (every one checked by
     ir.check_family) for an op without and one with a partial output"""
-    cs = case("C3")
+    cs = case("llama_prefill_mlp")
     g = cs.g
     for op in ("elementwise33", "rowwise31"):
         o = g.op_by_name(op)

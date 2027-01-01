@@ -2,15 +2,15 @@
 calls only, each timed standalone on the machine; no plan is timed here and nothing is fitted to a plan's timing).
 
   attention  every call of attn_calls.json (the distinct regional attention library calls S1 prices in the IR C spaces
-             of C2 and C5): q / k / v made in the op's storage layout at the key's local shapes, viewed as the runtime
+             of llama_prefill_attention and deepseek_v3_prefill_attention): q / k / v made in the op's storage layout at the key's local shapes, viewed as the runtime
              views them (runtime/lib._to4) and passed to runtime/lib.attention_fwd4 with the runtime's dispatch -- the
              call runtime/lib._attention_region makes per piece (a diagonal piece: causal square; a full piece:
              non-causal rows x keys) and _attention_batched makes for a whole block.  Row: probe "leaf", key =
              common/cost.piece_key (price/leaf.leaf_key's format), us per call.  A call with "impl" runs that
              implementation (runtime/dispatch.capable_impls, e.g. fa3) and is keyed with it (piece_key's impl: the row
              cost.Blocks._regional_calls reads)
-  leaf       every call of nonregional.py's output (an attention op S1 prices by price/leaf.op_time: C5 / C6's score-part
-             causal alternatives with both sequence axes whole, C7's decode attentions): the op on cost.Blocks._tiling's
+  leaf       every call of nonregional.py's output (an attention op S1 prices by price/leaf.op_time: deepseek_v3_prefill_attention / deepseek_v3_prefill's score-part
+             causal alternatives with both sequence axes whole, deepseek_v3_decode's decode attentions): the op on cost.Blocks._tiling's
              graph at the block's extents, inputs in their storage layout at the local shapes, every output into a
              buffer of its layout, run by runtime/lib._run_bound_op with no meta (the runtime's own dispatch on the
              local shapes, then _put into the buffers) -- the leaf op_time prices.  Row: probe "leaf", key =

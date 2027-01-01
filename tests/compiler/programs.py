@@ -174,7 +174,7 @@ def program(case, mesh, name, choice=None, **knobs):
     case.choice overridden by `choice`; `name` with catalog.ABSORB: G' through the absorbed attention, as
     catalog.generate.  A single family name (no "|") is that family's block rule on every block of the case: on a
     full layer the MLP block takes the same rule (tpsp: TP+SP; an attention family: every op but the attention
-    sequence-sharded, as its attention block does), fenced as a composition "a|m" is; on a one-block case (C2 / C3 / C5)
+    sequence-sharded, as its attention block does), fenced as a composition "a|m" is; on a one-block case (llama_prefill_attention / llama_prefill_mlp / deepseek_v3_prefill_attention)
     the one block, as catalog.generate"""
     if C.ABSORB in name:
         choice, name = {**C.through(case, C.absorbed(case)), **(choice or {})}, name.replace(C.ABSORB, "")

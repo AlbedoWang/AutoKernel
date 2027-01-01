@@ -1,4 +1,4 @@
-"""CPU regression on the actual C8 sequence shards and C7 decode boundaries."""
+"""CPU regression on Llama training shards and DeepSeek-V3 decode boundaries."""
 import math
 
 import pytest
@@ -12,7 +12,7 @@ from autokernel.compiler.ir.tasks import Box
 from autokernel.compiler.topology import collective_time
 
 
-@pytest.mark.parametrize("name", ("C7", "C8"))
+@pytest.mark.parametrize("name", ("deepseek_v3_decode", "llama_layer_train"))
 @pytest.mark.parametrize("mesh", SEARCH_MESHES.values())
 def test_full_layer_mesh(name, mesh):
     cs = case(name, "full", mesh)
@@ -20,17 +20,17 @@ def test_full_layer_mesh(name, mesh):
     world = math.prod(n for _, n in mesh)
     inputs, outputs = cs.io(mesh)
     for t, places in {**inputs, **outputs}.items():
-        if name == "C7":
+        if name == "deepseek_v3_decode":
             assert places == [(r, Box()) for r in range(world)]
         elif t in ("X0", "dX1", "X1", "dX0"):
             assert places == [(r, Box.of(s=[(r * 16384 // world, (r + 1) * 16384 // world)])) for r in range(world)]
-    if name == "C8":
+    if name == "llama_layer_train":
         assert set(cs.paired.values()) == set(cs.params)
 
 
 def test_real_shard_exchange():
     mesh = SEARCH_MESHES["2x8"]
-    cs = case("C8", "full", mesh)
+    cs = case("llama_layer_train", "full", mesh)
     m, tab = load("h100x8")
     shards = dict(cs.io(mesh)[0]["X0"])
     size = 2 * nbytes(cs.g, "X0", shards[0])

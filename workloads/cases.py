@@ -17,8 +17,8 @@ from autokernel.compiler.topology import WORLD
 MESHES = ((("u", WORLD),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
 MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
 SEARCH_MESHES = {**MESH_NAMES, "2": (("u", 2),), "4": (("u", 4),), "2x8": (("a", 2), ("b", WORLD))}
-SUB_LAYER = ("C2", "C5")
-FROZEN = "Sub-layer C2/C5 frozen; use C4/C6 full layer."
+SUB_LAYER = ("llama_prefill_attention", "deepseek_v3_prefill_attention")
+FROZEN = "Use llama_prefill or deepseek_v3_prefill for full-layer execution."
 
 
 def full_layer_gate(name, override=False):
@@ -52,9 +52,15 @@ def target_of(paths, override):
 
 
 SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the prefill layers
-CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
-         "C5": ("deepseek_v3_prefill", "above"), "C6": ("deepseek_v3_prefill", "whole"),
-         "C7": ("deepseek_v3_decode", "whole"), "C8": ("llama_layer_train", "train")}
+CASES = {
+    "llama_prefill_attention": ("llama_prefill", "above"),
+    "llama_prefill_mlp": ("llama_prefill", "below"),
+    "llama_prefill": ("llama_prefill", "whole"),
+    "deepseek_v3_prefill_attention": ("deepseek_v3_prefill", "above"),
+    "deepseek_v3_prefill": ("deepseek_v3_prefill", "whole"),
+    "deepseek_v3_decode": ("deepseek_v3_decode", "whole"),
+    "llama_layer_train": ("llama_layer_train", "train"),
+}
 
 
 @dataclass(frozen=True, eq=False)

@@ -1,8 +1,8 @@
-"""P3 weight exporter: the harness's seeded single-layer weights and input activation of a case at a sequence length,
+"""Export the harness's seeded single-layer weights and input activation of a case at a sequence length,
 in Hugging Face names, with our single-GPU fp32 reference output, for the native baselines (ulysses.py, titan.py).
 
 What is exported (one torch.save file per case and S):
-  trace     the layer as common/cases.py traces it (workloads/registry.workload, the same model, batch, mesh and
+  trace     the layer as workloads/cases.py traces it (workloads/registry.workload, the same model, batch, mesh and
             "ends": {}; config = cases.CONFIGS[model]["full"] with max_position_embeddings = S, so S = 32768 is
             exactly the case execute.py runs)
   values    runtime/harness.seeded_values(trace, seed=0), the function execute.py calls: X0 and every weight as drawn.
@@ -19,7 +19,7 @@ What is exported (one torch.save file per case and S):
   cos, sin  the rotary tables above (fp32 [S, d]): execute.py --rotary takes them, so our plans run on these inputs
 Self-check: the upstream decoder layer built from `config`, loaded with `hf`, called as the tracer calls it
 (llama_torch._Layer) in fp32 on one GPU with X0 and the tables; its distance to `ref` is printed and saved.
-usage: python -m baselines.export OUT.pt --case {C4,C6,C7} --seq S
+usage: python -m baselines.export OUT.pt --case {llama_prefill,deepseek_v3_prefill,deepseek_v3_decode} --seq S
        (ak_env; unset LD_LIBRARY_PATH; PYTHONHASHSEED=0)"""
 import argparse
 import time
@@ -99,7 +99,7 @@ def main(out, name, seq):
     torch.set_grad_enabled(False)
     model, part = CASES[name]
     if part != "whole":
-        raise SystemExit(f"{name}: P3 exports full layers only (C4, C6, C7)")
+        raise SystemExit(f"{name}: export requires a full inference layer")
     config = dict(CONFIGS[model]["full"], max_position_embeddings=seq)
     t0 = time.time()
     g0, _ = workload(dict(kind="torch", model=model, L=1, batch=BATCH[model], mesh=[WORLD], ends={}, config=config))

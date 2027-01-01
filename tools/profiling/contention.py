@@ -1,7 +1,7 @@
 """Slowdown matrix gamma[victim, interferer] (ported from autokernel/v3/profile/contention.py); feeds `contention`
 (hw_probe.py). Every rank runs the same pair, peer movers pull from the pair partner (rank 2k <-> 2k+1), so peer
 traffic is bidirectional as in a real collective; NCCL all_gather runs on the whole world.
-Victims: cuBLAS GEMM (C1 shape 4096x5120x8192), cuBLAS GEMM small (1024x5120x8192),
+Victims: cuBLAS GEMM (4096x5120x8192), cuBLAS GEMM small (1024x5120x8192),
          local HBM stream read (528 CTAs).
 Interferers: CE peer pull (copy_ on a peer view), SM peer pull-copy with k CTAs, NCCL all_gather,
              local HBM stream read with k CTAs, a second cuBLAS GEMM.

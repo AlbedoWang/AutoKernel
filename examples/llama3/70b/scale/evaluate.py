@@ -26,7 +26,7 @@ def evaluate(task, engine):
         cs = pickle.load(f)
     if len(cs.paired) != (14 if task == "lora" else 9):
         raise ValueError("wrong training graph for this workload")
-    values, names, export = _inputs(cs, "../c8-rotary.pt", 4, Path.cwd())
+    values, names, export = _inputs(cs, "../rotary.pt", 4, Path.cwd())
     if engine in ("ap", "tp"):
         from ap_measure import run, run_tp
         measure = run_tp if engine == "tp" else run

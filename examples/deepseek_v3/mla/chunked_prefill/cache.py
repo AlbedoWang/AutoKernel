@@ -1,7 +1,7 @@
 import torch
 from baselines.export import CASES, CONFIGS, BATCH, WORLD, workload, harness, hf_module, hf_state
 ex = torch.load("rotary.pt", weights_only=True, mmap=True)
-model, _ = CASES["C7"]
+model, _ = CASES["deepseek_v3_decode"]
 config = dict(CONFIGS[model]["full"], max_position_embeddings=ex["seq"])
 g, _ = workload(dict(kind="torch", model=model, L=1, batch=BATCH[model], mesh=[WORLD], ends={}, config=config))
 values = harness.seeded_values(g, seed=0)

@@ -1,4 +1,4 @@
-"""T3 of the IR C search plan (S3): the MILP encoding (price.py, milp.py) on the traced C2 at full size on the flat mesh
+"""T3 of the IR C search plan (S3): the MILP encoding (price.py, milp.py) on the traced llama_prefill_attention at full size on the flat mesh
 of 8, with x fixed to a program (the space holds only its options), against S1 (common/cost.py) on the program's
 lowered plan:
   - every op's compute seconds per device, the fusion savings per device, every class's transfer and fold seconds per
@@ -7,7 +7,7 @@ lowered plan:
   - every interleaved edge (its chosen pair not blocking) satisfies F_c >= F_p + the reader's last task in the
     solution;
   - a fused program lowers to a kernel graph S1 can schedule (S1 raises on a cycle).
-Programs: every evaluation program of experts.py that lowers on C2 flat (catalog families with their knobs, Mercury,
+Programs: every evaluation program of experts.py that lowers on llama_prefill_attention flat (catalog families with their knobs, Mercury,
 the programs outside the catalog; kernel own, carry is off); four of them again with the fusion a search-mode MILP over
 the program's own options chooses (contraction-free groups: the RMSNorm and RoPE chains); random programs of the
 generated space (space.sample_program, kernel own).
@@ -44,11 +44,11 @@ REL = 1e-7
 
 @pytest.fixture(scope="module")
 def env():
-    return case("C2", "full"), load("h100x8")
+    return case("llama_prefill_attention", "full"), load("h100x8")
 
 
 def _programs():
-    cs = case("C2", "full")
+    cs = case("llama_prefill_attention", "full")
     out = []
     for label, knobs, make in E.programs(cs, MESH):
         try:

@@ -44,8 +44,7 @@ from autokernel.compiler.ir.signature import CONTRACTING
 # torch.compile refuses `mode` and `options` together, so the mode is the default by omission.  emulate_precision_casts:
 # Inductor keeps every .to(bf16) inside a fused kernel as a rounding (by default it drops the round trip of an
 # intermediate and carries fp32 on), so each member output is rounded to its declared dtype as the unfused executor
-# stores it (p2_fused/box/out/p1_c4_codelog_noemulate: without it the fused output differs from the unfused one by
-# 1.6e-2 relative, the size of the bf16 reference's own error)
+# stores it.
 COMPILE = dict(backend="inductor", fullgraph=True, dynamic=False,
                options={"triton.cudagraphs": False, "emulate_precision_casts": True})
 _CACHE = {}

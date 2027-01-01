@@ -13,7 +13,7 @@ from baselines import gate
 
 
 def plan(ex, dest):
-    decode = ex["case"] == "C7"
+    decode = ex["case"] == "deepseek_v3_decode"
     name,part=CASES[ex["case"]]
     assert part=="whole"
     with torch.device("meta"):
@@ -86,7 +86,7 @@ def prepare(ex,pmod,dest):
             assert len({tuple(l[k]["off"]) for l in layouts})==world,(k,layout[k])
     def cuda(x):
         return x.contiguous().to('cuda',torch.bfloat16)
-    if ex['case']=="C6":
+    if ex['case']=="deepseek_v3_prefill":
         args=tuple(cuda(ex[t].chunk(world,0)[rank].unsqueeze(0)) for t in ("x","cos","sin"))
         return args,None
     cache=torch.load("cache.pt",weights_only=True,mmap=True)

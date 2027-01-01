@@ -67,11 +67,11 @@ def main():
         if args.soak:
             from tools.verify.soak import soak
             post = lambda it, ref, ok: soak(it, ref, ok, n=args.soak)          # noqa: E731
-        ref_dtype = (torch.bfloat16 if wd.get("case") in ("C4", "W4") or big else torch.float32)
+        ref_dtype = torch.bfloat16 if big else torch.float32
         ref_dtype = dict(auto=ref_dtype, fp32=torch.float32, bf16=torch.bfloat16, none=None)[args.ref]
         record = harness.run(g, asg, plan, rank, world, tag=tag, out=args.out or None, tol=args.tol, ref_dtype=ref_dtype,
                              post=post if ref_dtype is not None else None,
-                             ref_auto=args.ref == "auto" and wd.get("case") not in ("C4", "W4"))
+                             ref_auto=args.ref == "auto")
         exit_code = max(exit_code, int(record["status"] not in ("OK", "UNCHECKED") or not record.get("soak_ok", True)))
         torch.cuda.synchronize()
         dist.barrier()

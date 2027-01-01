@@ -29,7 +29,7 @@ def _masks(g):
     return [n for op in g.ops for n in walk([*op.roots.values(), *op.stats.values()]) if isinstance(n, Mask)]
 
 
-@pytest.mark.parametrize("name", ["C2", "C5"])
+@pytest.mark.parametrize("name", ["llama_prefill_attention", "deepseek_v3_prefill_attention"])
 def test_transform_is_complete(name):
     c, nc = cases.case(name), noncausal.case(name)
     for before, after in ((c.traced, nc.traced), (c.g, nc.g)):
@@ -42,7 +42,7 @@ def test_transform_is_complete(name):
     assert all(not np.allclose(ref[t], ref_nc[t]) for t in c.outputs)
 
 
-@pytest.mark.parametrize("name,mesh", [(c, m) for c in ("C2", "C5") for m in MESHES])
+@pytest.mark.parametrize("name,mesh", [(c, m) for c in ("llama_prefill_attention", "deepseek_v3_prefill_attention") for m in MESHES])
 def test_catalog_programs_check(name, mesh):
     cs = noncausal.case(name)
     families = set(C.families(cs, mesh))
@@ -69,8 +69,8 @@ def test_catalog_programs_check(name, mesh):
           f"that cannot build the non-causal case: {failed}")
 
 
-@pytest.mark.parametrize("name,family", [("C2", "ulysses"), ("C2", "agkv"), ("C5", "ulysses"),
-                                         ("C5", "agkv" + C.ABSORB)])
+@pytest.mark.parametrize("name,family", [("llama_prefill_attention", "ulysses"), ("llama_prefill_attention", "agkv"), ("deepseek_v3_prefill_attention", "ulysses"),
+                                         ("deepseek_v3_prefill_attention", "agkv" + C.ABSORB)])
 def test_noncausal_attention_block_equals_op_time(name, family):
     m, tab = load("h100x8")
     cs = noncausal.case(name, "full")

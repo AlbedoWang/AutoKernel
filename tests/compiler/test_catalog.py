@@ -9,12 +9,21 @@ from workloads.cases import MESHES, case
 from autokernel.compiler.check import check
 from autokernel.compiler.ir.signature import signature
 
-GRID = [(c, m) for c in ("C2", "C3", "C4") for m in MESHES]
-KNOBS = [("C2", "ring", dict(zigzag=True)), ("C2", "ring", dict(carried=True)), ("C2", "passq", dict(zigzag=True)),
-         ("C2", "agkv", dict(zigzag=True)), ("C2", "fsdp+ring", dict(zigzag=True)), ("C2", "asynctp", dict(chunks=4)),
-         ("C2", "domino", dict(chunks=4)), ("C3", "asynctp", dict(chunks=4)), ("C3", "domino", dict(chunks=4)),
-         ("C4", "ring|tpsp", dict(zigzag=True)), ("C4", "asynctp|asynctp", dict(chunks=4)),
-         ("C4", "domino-layer", dict(chunks=4))]
+GRID = [(c, m) for c in ("llama_prefill_attention", "llama_prefill_mlp", "llama_prefill") for m in MESHES]
+KNOBS = [
+    ("llama_prefill_attention", "ring", dict(zigzag=True)),
+    ("llama_prefill_attention", "ring", dict(carried=True)),
+    ("llama_prefill_attention", "passq", dict(zigzag=True)),
+    ("llama_prefill_attention", "agkv", dict(zigzag=True)),
+    ("llama_prefill_attention", "fsdp+ring", dict(zigzag=True)),
+    ("llama_prefill_attention", "asynctp", dict(chunks=4)),
+    ("llama_prefill_attention", "domino", dict(chunks=4)),
+    ("llama_prefill_mlp", "asynctp", dict(chunks=4)),
+    ("llama_prefill_mlp", "domino", dict(chunks=4)),
+    ("llama_prefill", "ring|tpsp", dict(zigzag=True)),
+    ("llama_prefill", "asynctp|asynctp", dict(chunks=4)),
+    ("llama_prefill", "domino-layer", dict(chunks=4)),
+]
 
 
 def _ok(cs, plan, name):
@@ -54,7 +63,7 @@ def test_knobs_keep_the_family(cn, name, knobs, mesh):
         assert any(contraction and multi for _, contraction, _, multi in sig.kernels)
 
 
-@pytest.mark.parametrize("cn", ["C2", "C4"])
+@pytest.mark.parametrize("cn", ["llama_prefill_attention", "llama_prefill"])
 @pytest.mark.parametrize("mesh", MESHES)
 def test_mercury_hybrid_passes_and_is_no_family(cn, mesh):
     cs = case(cn)
@@ -86,7 +95,7 @@ def _weights(cs, ops):
 
 @pytest.mark.parametrize("mesh", MESHES)
 def test_attention_family_definitions(mesh):
-    cs = case("C2")
+    cs = case("llama_prefill_attention")
     R, (q,), kv, out = _attention_roles(cs)
     dims = frozenset(u for u, _ in mesh)
     att, heads, seq, key = R.attention, set(R.heads), R.seq, R.key
@@ -122,7 +131,7 @@ def test_attention_family_definitions(mesh):
             assert all(moves[(t, "all-to-all")] == {h} and moves[(t, "rotation")] == {r} for t in kv)
 
 
-@pytest.mark.parametrize("cn", ["C2", "C3"])
+@pytest.mark.parametrize("cn", ["llama_prefill_attention", "llama_prefill_mlp"])
 @pytest.mark.parametrize("mesh", MESHES)
 def test_tensor_parallel_family_definitions(cn, mesh):
     cs = case(cn)
@@ -153,7 +162,7 @@ def test_tensor_parallel_family_definitions(cn, mesh):
     assert all(moves[(t, "all-reduce")] == dims for t in row_out)
     assert any({f"op:{op}" for op in block} <= s for s in shared)
 
-    if cn == "C3":
+    if cn == "llama_prefill_mlp":
         ops, moves, _ = _parts(cs, mesh, "sp")
         assert all(set(ops[op][0].values()) == {frozenset({R.seq})} for op in block) and not moves
         ops, moves, _ = _parts(cs, mesh, "fsdp")

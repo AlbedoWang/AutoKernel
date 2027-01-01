@@ -1,4 +1,4 @@
-"""The two-stage search's M1 parts on C4's small instance (the full-layer plan): coarsening (coarsen.py), the
+"""The two-stage search's M1 parts on llama_prefill's small instance (the full-layer plan): coarsening (coarsen.py), the
 symmetric-dims dedupe of the skeletons (space.py), the spatial space (spatial.py).
   coarsening: every op in one MacroOp, contracting ops alone, every multi-op MacroOp convex in the op graph, no class
     it makes and reads leaking out, one splittable axis set, its reducing members' reduction axes forbidden, every
@@ -18,7 +18,7 @@ symmetric-dims dedupe of the skeletons (space.py), the spatial space (spatial.py
     baseline's objective is the additive sum recomputed from the SpatialSpace.
 
 Stage 2 (merged from test_twostage_stage2.py, the plan naming one file): Stage 2 of the two-stage search (lns.py:
-Moves, search_stage2) on C4's small instance, mesh 2x4, with non-expert seeds (lns.random_macro_program:
+Moves, search_stage2) on llama_prefill's small instance, mesh 2x4, with non-expert seeds (lns.random_macro_program:
 SpatialSpace's spatial options; Stage 1's skeletons replace them after M2):
   seeds: no seed's signature (lns.own_signature) is an expert's (lns.expert_signatures);
   moves: every program an operator returns has legal member families (ir.check_family) and differs from its input;
@@ -54,7 +54,7 @@ from autokernel.compiler.search.milp import US
 from autokernel.compiler.search.spatial import SpatialSpace
 from autokernel.compiler.search.spatial_milp import MacroView, SpatialMILP, additive_value, solve_pareto_skeletons, static_spmd
 
-CASE = "C4"
+CASE = "llama_prefill"
 
 
 @pytest.fixture(scope="module")
@@ -179,7 +179,7 @@ def test_symmetric_dedupe(cs, mesh):
 
 @pytest.fixture(scope="module")
 def flat(cs, cg):
-    """the SpatialSpace of C4 small on the flat mesh, shared by the spatial and Stage 1 tests"""
+    """the SpatialSpace of llama_prefill small on the flat mesh, shared by the spatial and Stage 1 tests"""
     m, tab = load("h100x8")
     return SpatialSpace(cg, MESHES[0], m, tab, procs=16)
 
@@ -250,7 +250,7 @@ TOL = 1e-9
 
 @pytest.fixture(scope="module")
 def env():
-    cs = case("C4", "small")
+    cs = case("llama_prefill", "small")
     m, tab = load("h100x8")
     return cs, coarsen(cs), m, tab, Blocks(cs, m, tab)
 

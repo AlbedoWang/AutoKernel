@@ -1,4 +1,4 @@
-"""Full initialization and two adjacent C4 next-token sequences for the anchor."""
+"""Initialize the model and two adjacent next-token sequences from the Colossal Clean Crawled Corpus."""
 import hashlib
 import json
 

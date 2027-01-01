@@ -68,15 +68,16 @@ def _search(out, name, mesh, layers=4):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help="new output directory")
-    parser.add_argument("--case", choices=("C4", "C6", "C7", "C8"), default="C8")
+    parser.add_argument("--case", choices=("llama_prefill", "deepseek_v3_prefill", "deepseek_v3_decode",
+                                           "llama_layer_train"), default="llama_layer_train")
     parser.add_argument("--mesh", choices=SEARCH_MESHES, default="8")
-    parser.add_argument("--rotary", type=Path, help="native export for checked execution (required for C7/C8)")
+    parser.add_argument("--rotary", type=Path, help="native export for checked execution (required for decode and training)")
     parser.add_argument("--search-only", action="store_true", help="stop after CPU replay and plan freeze")
     args = parser.parse_args()
     mesh = SEARCH_MESHES[args.mesh]
     if not args.search_only and Mesh(mesh).world > WORLD:
         parser.error("multi-node meshes require --search-only")
-    if not args.search_only and (args.rotary or args.case in ("C7", "C8")):
+    if not args.search_only and (args.rotary or args.case in ("deepseek_v3_decode", "llama_layer_train")):
         if not args.rotary or not args.rotary.is_file():
             parser.error("execution requires an existing --rotary export")
     args.out.mkdir(parents=True)
