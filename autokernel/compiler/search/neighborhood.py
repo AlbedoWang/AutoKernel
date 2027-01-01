@@ -16,6 +16,7 @@ from autokernel.compiler.search import coarsen, space
 from autokernel.compiler.schedule.queues import _endpoints
 from autokernel.compiler.ir.block import is_spatial
 from autokernel.compiler.search.lns import _spatial
+from autokernel.compiler.search.projections import _projection_groups
 
 
 def _gradient_owners(case, program):
@@ -182,7 +183,6 @@ def _subsets(names):
 
 def _projection_layouts(moves, program, macros):
     """Try a common mesh for a projection and its adjoints, individually and across siblings."""
-    from autokernel.compiler.search.packing import _projection_groups
 
     groups = _projection_groups(moves.case)
     for anchor in range(3):

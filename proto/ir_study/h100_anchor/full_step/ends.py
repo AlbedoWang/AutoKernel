@@ -2,20 +2,15 @@
 from collections import defaultdict
 from dataclasses import replace
 import json
-import time
 
-from autokernel.mesh.ir import Illegal
-from autokernel.compiler.cost import Blocks, price
-
-from autokernel.price.machine import load
-from proto.ir_study.common.cases import Case
-from autokernel.compiler.topology import remote
-from autokernel.runtime.layout import Replay
 from autokernel.compiler.artifacts import plan_json, program_json
-from autokernel.compiler.search.coarsen import coarsen, _reduction_partitions
-from autokernel.compiler.lower import lower
+from autokernel.compiler.pipeline import compile_exterior
+from autokernel.compiler.search.coarsen import coarsen
 from autokernel.compiler.search.spatial import SpatialSpace
-from autokernel.compiler.search.spatial_milp import MacroView, SpatialMILP, skeleton_programs
+from autokernel.compiler.topology import remote
+from autokernel.price.machine import load
+from autokernel.runtime.layout import Replay
+from proto.ir_study.common.cases import Case
 from binding import b, cb, case, g, s, updates, weights
 
 
@@ -67,41 +62,12 @@ print("exterior", len(ops), ins, outs, pairing,flush=True)
 
 
 def search():
-    m,tab=load("h100x8")
-    mesh=g.mesh.dims
-    candidates=[]
-    for cg in _reduction_partitions(coarsen(part)):
-        space=SpatialSpace(cg,mesh,m,tab)
-        print(space.counts(),flush=True)
-        view=MacroView(space,prune=True)
-        solver=SpatialMILP(view,8,additive=True,default_gprime=False,zigzag=False)
-        ext=replace(part,paired={})
-        blocks=Blocks(ext,m,tab)
-        deadline=time.monotonic()+120
-        while (remaining:=deadline-time.monotonic()) > 0:
-            row=solver.run(remaining)
-            if row is None:
-                break
-            _,program=skeleton_programs(view,row["sel"],row["mat"])
-            params=tuple((w,space.placements[w][i]) for w,i in row["z"].items())
-            program=replace(program,parameter_placement=params)
-            try:
-                plan=lower(part,mesh,program)
-                price(ext,plan,m,tab,blocks)
-            except Illegal as err:
-                print("infeasible joint movement",err,flush=True)
-                solver.cut(row["sel"])
-                continue
-            candidates.append((row,program,plan))
-            print("legal exterior",row,flush=True)
-            break
-    if not candidates:
-        raise Illegal("no executable exterior in the search budget")
-    best=min(range(len(candidates)),key=lambda i:candidates[i][0]["objective"])
-    print("selected",best,"objectives",[row["objective"] for row,_,_ in candidates],flush=True)
-    for i,(_,program,plan) in enumerate(candidates):
-        dump(program,plan,f"option{i}.json")
-    dump(*candidates[best][1:],"ends.json")
+    m, tab = load("h100x8")
+    best, candidates = compile_exterior(SpatialSpace(coarsen(part), g.mesh.dims, m, tab))
+    for i, candidate in enumerate(candidates):
+        dump(candidate.program, candidate.run.plan, f"option{i}.json")
+    winner = candidates[best]
+    dump(winner.program, winner.run.plan, "ends.json")
 
 
 def dump(program,plan,path):

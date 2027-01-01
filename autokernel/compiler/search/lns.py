@@ -22,7 +22,7 @@ S1Pool.evaluate_macro(cg, macro_programs, params) -> [Result]: Stage 2's call on
   unpacked program, the starts by weight).  S1Pool(fused=False): every kernel own instead of milp.fuse (own_kernels:
   the unfused S1 of the plans the H100 anchor executes), memo key "unfused"
 
-blame(cs, prog, plan, rep): the idle time on the critical device d* split exactly as common/cost.py _Run.report does
+blame(cs, prog, plan, rep): the idle time on the critical device d* split exactly as common/cost.py ScheduledGraph.report does
 (cost.py:768-786): per launch on d*'s compute stream in Node.order, the gap (previous launch's finish, launch start]
 along the chain of Node.after (each link finishes when the next starts; cost.schedule:841 sets after = the predecessor
 finishing last); a link that is a transfer (kind ce / nccl) counts as wait_comm, any other as wait_devices; then

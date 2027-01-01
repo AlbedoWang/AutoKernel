@@ -92,7 +92,7 @@ from autokernel.price.leaf_tables import stream_time
 from autokernel.price.serial import visible_pairs
 from autokernel.runtime.dispatch import _attention_interval_pieces, _window_pieces, attention_roles, capable_impls, dispatch, library_op
 from autokernel.tools.check_ops import sliced_graph
-from autokernel.compiler.ir.geometry import (_causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box,
+from autokernel.compiler.ir.geometry import (_axes, _causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box,
                                             needed, project, union_box, union_cov)
 from autokernel.compiler.ir.tasks import leaves
 from autokernel.compiler.ir.tasks import Compute, Merge, Move
@@ -378,11 +378,6 @@ class Blocks:
         lse = [(o, b) for o, b in acc if self._lse(op, o, cov)]
         traffic = sum(5 * self.state(op, o, cov, b) + nbytes(g, o, b) for o, b in lse)
         return stream_time(m, traffic) + (3 * self.launch if lse else 0.0)
-
-
-def _axes(cov):
-    """the contract axes a coverage restricts"""
-    return {a for c in cov_boxes(cov) for a, _ in c.ranges}
 
 
 def _piece_compute(g, op, tiling, m, flash, pieces):
@@ -768,7 +763,9 @@ def _boundary_deps(case, plan, node_of, nodes, output, grad):
     return {k: makers | last for k in first}
 
 
-class _Run:
+class ScheduledGraph:
+    """A lowered Task Graph with move groups, launch dependencies and a priced queue order."""
+
     def __init__(self, case, plan, blocks, realized=None, *, serial=False):
         self.serial = serial
         self.case, self.plan, self.g, self.blocks = case, plan, case.g, blocks
@@ -1263,7 +1260,7 @@ def price(case, plan, m, tab, blocks=None, realized=None) -> Report:
     """Replay the specified move choices, or select by the complete queued schedule."""
     blocks = blocks or Blocks(case, m, tab)
     if realized is not None:
-        return _Run(case, plan, blocks, realized).report()
+        return ScheduledGraph(case, plan, blocks, realized).report()
     return _select(case, plan, blocks).report()
 
 
@@ -1321,11 +1318,11 @@ def _routes(base):
 
 
 def _select(case, plan, blocks):
-    base = _Run(case, plan, blocks)
+    base = ScheduledGraph(case, plan, blocks)
     end, chosen, serial = min(_routes(base), key=lambda row: row[0])
     if not chosen:
         return base
-    run = _Run(case, plan, blocks, chosen, serial=serial)
+    run = ScheduledGraph(case, plan, blocks, chosen, serial=serial)
     if not math.isclose(end, max(n.finish for n in run.nodes), rel_tol=1e-12):
         raise ValueError("collective replay disagrees with the selected queue schedule")
     return run

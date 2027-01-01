@@ -86,6 +86,12 @@ def report_json(r):
                             after=n.after) for n in r.nodes])
 
 
+def record(winner, name, mesh):
+    return dict(label=name, name=name, case=winner.run.case.name, mesh=mesh,
+                program=program_json(winner.program), plan=plan_json(winner.run.plan),
+                s1=report_json(winner.run.report()))
+
+
 def load(path):
     """(TaskGraph, the S1 report dict, the record) of a JSON this module wrote"""
     d = json.load(open(path))

@@ -8,22 +8,27 @@ from functools import partial
 from multiprocessing import get_context
 from types import SimpleNamespace
 
-from autokernel.mesh.ir import Illegal
 from autokernel.compiler import cost
-from autokernel.compiler.topology import WORLD
-from autokernel.compiler.ir.tasks import leaves
+from autokernel.compiler.ir.block import timed
 from autokernel.compiler.ir.signature import CONTRACTING
-from autokernel.compiler.topology import remote
-from autokernel.compiler.schedule.joint import _REGIONS, _partition, _physical, _region, _schedule, _score
-from autokernel.compiler.search.neighborhood import (_coarser, _consumer_splits, _gather_layout, _gradient_owners, _joins, _layouts, _lift,
-                                               _rotations, _shared_reads, _storage, _subsets, _sums, _tiles)
-from autokernel.compiler.schedule.queues import _endpoints, _ready_order
-from autokernel.compiler.search.coarsen import _reduction_partitions, macro_program
-from autokernel.compiler.ir.block import is_spatial, timed
-from autokernel.compiler.search.lns import Moves, _log_search
+from autokernel.compiler.ir.tasks import leaves
 from autokernel.compiler.lower import lower
-from autokernel.compiler.search.spatial import SpatialSpace
-from autokernel.compiler.search.spatial_milp import _static_spmd, US, MacroView, SpatialMILP, skeleton_programs, solve_pareto_skeletons
+from autokernel.compiler.schedule.joint import _partition, _physical, _schedule
+from autokernel.compiler.search.candidate import ScheduledProgram
+from autokernel.compiler.search.coarsen import macro_program
+from autokernel.compiler.search.lns import Moves, _log_search
+from autokernel.compiler.search.neighborhood import (
+    _coarser, _consumer_splits, _gather_layout, _gradient_owners, _joins, _layouts,
+    _rotations, _shared_reads, _storage, _subsets, _sums, _tiles,
+)
+from autokernel.compiler.search.ordering import _order
+from autokernel.compiler.search.packing import _parameter_stack, _shared_scatters, packed_candidates
+from autokernel.compiler.search.projections import _partitioned, _siblings, _sum
+from autokernel.compiler.search.spatial_milp import (
+    US, MacroView, SpatialMILP, _static_spmd, skeleton_programs, solve_pareto_skeletons,
+)
+from autokernel.compiler.topology import WORLD, remote
+from autokernel.mesh.ir import Illegal
 
 
 def _replicas(space, program):
@@ -47,7 +52,7 @@ def _replicas(space, program):
 def _trial(space, parent, program, proposed, layers, boundary):
     try:
         plan = lower(space.case, space.mesh, proposed)
-        base = cost._Run(space.case, plan, space.blocks)
+        base = cost.ScheduledGraph(space.case, plan, space.blocks)
     except Illegal:
         return None
     if space.case.paired and space.blocks.fallback:
@@ -83,45 +88,9 @@ def _trial(space, parent, program, proposed, layers, boundary):
         routes = unique.values()
     trials = []
     for choices, serial in routes:
-        run = cost._Run(space.case, plan, space.blocks, choices, serial=serial) if choices else base
+        run = cost.ScheduledGraph(space.case, plan, space.blocks, choices, serial=serial) if choices else base
         trials.append(_order(run, parent, program, proposed, layers, boundary))
     return min(trials, key=lambda row: row[0])
-
-
-def _order(run, parent, program, proposed, layers, boundary):
-    phases, loads = _partition(run, boundary[0])
-    nodes, sizes = _physical(run, phases, loads, layers)
-    regions = [_region(run, nodes, sizes, phases, loads, *region) for region in _REGIONS]
-
-    def score():
-        return _score(nodes, phases, loads, regions, layers)
-
-    baseline = score()
-    best = baseline, [n.order for n in nodes]
-    order = sorted(set.union(*loads), key=lambda k: nodes[k].order)
-    controls = list(_endpoints(run, *boundary))
-    for active in phases:
-        order.extend(_ready_order(nodes, active, controls))
-    for pos, k in enumerate(order):
-        nodes[k].order = pos, k
-    value = score()
-    if value < best[0]:
-        best = value, [n.order for n in nodes]
-    if parent is not None:
-        changed = set()
-        for x, y in zip(program.mappings, proposed.mappings, strict=True):
-            if x.splits != y.splits:
-                changed.update(d.axis for d in set(x.splits) ^ set(y.splits))
-        _lift(parent, run, changed, boundary)
-        for node, prior in zip(nodes, run.nodes, strict=True):
-            node.order = prior.order
-        value = score()
-        if value < best[0]:
-            best = value, [n.order for n in nodes]
-    for node, priority in zip(run.nodes, best[1], strict=True):
-        node.order = priority
-    cost.schedule(run.nodes)
-    return best[0], run, baseline
 
 
 def _prefetch_starts(space, start, lambdas, limit):
@@ -238,7 +207,6 @@ def _locality_starts(space, aligned_starts):
 
     # The branches of a closed sum can have different reduction axes.
     # Match the local contributor groups and the final scatter slots.
-    from autokernel.compiler.search.packing import _siblings, _sum
     shared = {}
     for _, _, dx, _, _ in _siblings(space.case):
         terms = [space.case.class_of[space.g.op_by_name(n).outputs[0]] for n in dx]
@@ -324,21 +292,13 @@ def _recombined_starts(space, lambdas, limit):
             print("restricted sweep elapsed", time.monotonic()-start, flush=True)
 
 
-def _partitioned(g, program):
-    """Whether every contraction divides its work over the whole mesh."""
-    return all(math.prod(d.n for d in f.splits if is_spatial(d)) == g.mesh.world
-               for f in program.mappings if g.op_by_name(f.op).kind in CONTRACTING)
-
-
-def _shortlist(space, layers, boundary, width):
+def _shortlist(space, layers, boundary, width) -> list[ScheduledProgram]:
     """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
     # Workers lower and price programs. Keep the spatial MILP's options and pair tables in the parent.
     trial_space = SimpleNamespace(case=space.case, mesh=space.mesh, blocks=space.blocks)
     frontier, seen, initial = {}, set(), {}
     distributed = remote(range(math.prod(size for _, size in space.mesh)))
-    if distributed:
-        from autokernel.compiler.search.packing import _parameter_stack, _shared_scatters
 
     # A replicated projection can win before compatible products and reductions
     # are packed. Give each family its own beam until the joint physical solve.
@@ -430,18 +390,14 @@ def _shortlist(space, layers, boundary, width):
         rank = 1 + sum(v < initial[program] for v in initial.values())
         print("shortlist", initial[program], "raw rank", rank, "scheduled", frontier[program][0],
               "partitioned", frontier[program][2], flush=True)
-    return {frontier[p][1]: p for p in best()}
+    return [ScheduledProgram(frontier[p][0], p, frontier[p][1]) for p in best()]
 
 
-def _refine(space, layers, boundary, *, width=5):
-    """Keep each grouping's shortlist for a single joint queue solve."""
-    owners = {}
-    for cg in _reduction_partitions(space.cg):
-        candidate = space if cg is space.cg else SpatialSpace(cg, space.mesh, space.m, space.tab)
-        owners.update(_shortlist(candidate, layers, boundary, width))
-    distributed = remote(range(math.prod(n for _, n in space.mesh)))
+def schedule_candidates(candidates: list[ScheduledProgram], layers, boundary, width) -> list[ScheduledProgram]:
+    """Pool all spatial partitions before packing and solving a single queue problem."""
+    owners = {c.run: c.program for c in candidates}
+    distributed = bool(candidates) and remote(range(candidates[0].run.mesh.world))
     if distributed:
-        from autokernel.compiler.search.packing import _shared_scatters, packed_candidates
         owners = packed_candidates(owners, layers, boundary, width)
     scheduled = _schedule(list(owners), layers, boundary)
     if distributed:
@@ -455,4 +411,4 @@ def _refine(space, layers, boundary, *, width=5):
         for node, placed in zip(run.nodes, nodes, strict=True):
             node.dur = placed.dur
         cost.schedule(run.nodes)
-    return [(score, owners[run], run) for score, run in scheduled]
+    return [ScheduledProgram(score, owners[run], run) for score, run in scheduled]

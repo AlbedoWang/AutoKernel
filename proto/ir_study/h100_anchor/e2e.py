@@ -1,4 +1,4 @@
-"""Full-layer IR C search and freeze on H100 meshes, with direct single-host replay."""
+"""Full-layer Block IR search and freeze on H100 meshes, with direct single-host replay."""
 from __future__ import annotations
 
 import argparse
@@ -15,46 +15,24 @@ from pathlib import Path
 from autokernel import paths
 from autokernel.mesh.ir import Mesh
 from autokernel.price.machine import load
-from proto.ir_study.common.builders import covers
+from autokernel.compiler import artifacts
+from autokernel.compiler.cost import nbytes
+from autokernel.compiler.ir.block import timed
+from autokernel.compiler.ir.geometry import covers
+from autokernel.compiler.ir.tasks import Box, Move
+from autokernel.compiler.pipeline import compile_layer
+from autokernel.compiler.search.coarsen import coarsen
+from autokernel.compiler.search.spatial import SpatialSpace
+from autokernel.compiler.search.weights import program_weights
+from autokernel.compiler.topology import profile
 from proto.ir_study.common.cases import BATCH, CONFIGS, SEARCH_MESHES, WORLD, case, mesh_name
-from proto.ir_study.common.cost import nbytes, price
-from proto.ir_study.common.plan import Box, Move
-from proto.ir_study.common.topology import profile
-from proto.ir_study.h100_anchor import plans
-from proto.ir_study.ir_c import lns
-from proto.ir_study.ir_c.coarsen import _reduction_partitions, coarsen
-from proto.ir_study.ir_c.ir import timed
-from proto.ir_study.ir_c.lower import lower
-from proto.ir_study.ir_c.spatial import SpatialSpace
-from proto.ir_study.ir_c.spatial_milp import solve_pareto_skeletons
-from proto.ir_study.ir_c.weights import program_weights
-
-
-def _inference_plan(space):
-    cs, mesh = space.case, space.mesh
-    skeletons, base, stats = solve_pareto_skeletons(space)
-    print("spatial", {k: stats[k] for k in ("pairs", "vars", "binaries", "rows", "nonzeros")}, flush=True)
-    free = base["free"]["macro_program"]
-    seeds = [free, base["default"]["macro_program"], *(s.macro_program for s in skeletons)]
-    seeds.extend(lns._time_seeds(lns.Moves(space.cg, mesh), free))
-    beam, trace = lns.search_stage2(space.cg, mesh, space.m, space.tab, list(dict.fromkeys(seeds)))
-    if not beam:
-        raise ValueError("no legal inference program")
-    print("stage 2", trace["final"], "T4", trace["t4"])
-    if trace["t4"].get("ok") is False:
-        raise ValueError(trace["t4"])
-    program = beam[0].unpacked
-    plan = lower(cs, mesh, program)
-    report = price(cs, plan, space.m, space.tab, space.blocks)
-    return dict(label="winner", name="winner", case=cs.name, mesh=mesh_name(mesh),
-                program=plans.program_json(program), plan=plans.plan_json(plan), s1=plans.report_json(report))
 
 
 def _check(path, cs, mesh):
     from proto.ir_study.h100_anchor.execute import Replay, target_of
 
-    plan, s1, record = plans.load(path)
-    program = plans.program_from_json(record["program"])
+    plan, s1, record = artifacts.load(path)
+    program = artifacts.program_from_json(record["program"])
     if target_of([path], False) != (cs.name, mesh) or (plan.case, plan.mesh) != (cs.name, mesh):
         raise ValueError("plan target mismatch")
     inputs, outputs = cs.io(mesh, plan.inputs)
@@ -108,10 +86,8 @@ def _search(out, name, mesh, layers=4):
     if cs.paired:
         with gzip.open(out / "case.pkl.gz", "xb") as f:
             pickle.dump(cs, f, protocol=5)
-        record = plans._training_plan(SpatialSpace(cg, mesh, m, tab), layers, "winner")
-    else:
-        candidates = (_inference_plan(SpatialSpace(group, mesh, m, tab)) for group in _reduction_partitions(cg))
-        record = min(candidates, key=lambda r: r["s1"]["makespan"])
+    winner = compile_layer(SpatialSpace(cg, mesh, m, tab), layers, case)
+    record = artifacts.record(winner, "winner", mesh_name(mesh))
     pending = out / "pending.json"
     pending.write_text(json.dumps(record))
     _check(pending, cs, mesh)

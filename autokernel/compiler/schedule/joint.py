@@ -354,7 +354,7 @@ _REGIONS = ((0, 0, False), (0, 1, False), (1, 1, False), (1, None, False), (0, 0
 
 
 def _admit(nodes, deps, slots, occupied, release, contended):
-    """Apply attention launch waits and the same one-pass P2P/GEMM admission as _Run._overlap."""
+    """Apply attention launch waits and the same one-pass P2P/GEMM admission as ScheduledGraph._overlap."""
     if not occupied and not contended:
         return max(t + nodes[k].dur for k, t in slots.items())
     free, finish = Counter(), {}

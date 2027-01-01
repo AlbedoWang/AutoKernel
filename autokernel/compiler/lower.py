@@ -35,7 +35,7 @@ import math
 from collections import defaultdict
 
 from autokernel.mesh.ir import Illegal, Mesh, merge_label_of
-from autokernel.compiler.cost import _axes
+from autokernel.compiler.ir.geometry import _axes
 from autokernel.compiler.topology import remote
 from autokernel.compiler.ir.geometry import Builder, coverage, covers, intersect, ivs, make_box, merge_ivs, project
 from autokernel.compiler.ir.block import (TIME, blocks, check_family, instantiate, relay_digit, successor, timed,

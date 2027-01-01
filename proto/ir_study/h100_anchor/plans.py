@@ -140,13 +140,11 @@ def programs(cs, mesh, m, tab, blocks, specs=SPECS):
 # ----------------------------------------------------------------------------------------------- JSON
 def _training_plan(space, layers, name):
     """Select from a newly built spatial space without any saved programs or schedules."""
-    from proto.ir_study.common.cases import mesh_name
-    from proto.ir_study.ir_c._refine import _refine
+    from proto.ir_study.common.cases import case, mesh_name
+    from autokernel.compiler.artifacts import record
+    from autokernel.compiler.pipeline import compile_layer
 
-    score, program, run = _refine(space, layers, ("X1", "dX1"))[0]
-    print("selected stack score", score, flush=True)
-    return dict(label=name, name=name, case=space.case.name, mesh=mesh_name(space.mesh),
-                program=program_json(program), plan=plan_json(run.plan), s1=report_json(run.report()))
+    return record(compile_layer(space, layers, case), name, mesh_name(space.mesh))
 
 
 def main(out_dir, held_out=False, override=False):

@@ -136,6 +136,11 @@ def cov_boxes(cov):
     return [] if cov is None else [cov] if isinstance(cov, Box) else list(cov)
 
 
+def _axes(cov):
+    """the contract axes a coverage restricts"""
+    return {a for c in cov_boxes(cov) for a, _ in c.ranges}
+
+
 def coverage(g, op, out, region):
     """Compute's coverage of output `out`: the region's ranges of out's contract axes, None when it spans them all
     (a mask-complete partial becomes values only through a Merge)"""

@@ -7,67 +7,13 @@ from itertools import product
 
 import torch
 
-from autokernel.kernel.expr import Binary, Tensor
 from autokernel.compiler import cost
 from autokernel.compiler.ir.geometry import project
 from autokernel.compiler.ir.tasks import Compute, Merge
 from autokernel.compiler.topology import collective_time, pair_price, remote
 from autokernel.compiler.search.neighborhood import _lift
-
-
-def _projection_groups(case):
-    """Group projections by input. An input adjoint need not have a weight adjoint."""
-    g = case.g
-    mm = {op.inputs: op for name in case.ops if (op := g.op_by_name(name)).kind == "einsum"
-          and not op.spec.get("fn") and len(op.inputs) == 2 and len(op.outputs) == 1}
-    projections = defaultdict(list)
-    for (_, w), op in mm.items():
-        if w in case.params:
-            projections[w].append(op)
-    siblings = defaultdict(list)
-    for w, uses in projections.items():
-        if len(uses) != 2 or {op.phase for op in uses} != {"fwd", "bwd"}:
-            continue
-        fwd, dx = uses if uses[0].phase == "fwd" else reversed(uses)
-        x = fwd.inputs[0]
-        dw = mm.get((dx.inputs[0], x))
-        grad = case.class_of[dw.outputs[0]] if dw and dw.phase == "bwd" else None
-        if case.paired.get(grad) != w:
-            dw = grad = None
-        siblings[x].append((fwd.name, dw.name if dw else None, dx.name, w, grad))
-    return siblings.values()
-
-
-def _siblings(case):
-    for group in _projection_groups(case):
-        if len(group) > 1:
-            fwd, dw, dx, weights, grads = zip(*group, strict=True)
-            yield fwd, tuple(n for n in dw if n), dx, weights, tuple(t for t in grads if t)
-
-
-def _sum(case, inputs):
-    """Find a closed tree of elementwise additions with no observable intermediate."""
-    if len(set(inputs)) != len(inputs):
-        return []
-    g = case.g
-    readers = Counter(t for name in case.ops for t in g.op_by_name(name).inputs)
-    live, chain = set(inputs), []
-    for name in case.ops:
-        op = g.op_by_name(name)
-        if op.kind != "elementwise" or len(op.outputs) != 1 or len(set(op.inputs)) != 2:
-            continue
-        if not all(x in live and readers[x] == 1 and x not in case.outputs for x in op.inputs):
-            continue
-        out, = op.outputs
-        expr = op.roots.get(out)
-        if not (isinstance(expr, Binary) and expr.op == "add" and isinstance(expr.a, Tensor)
-                and isinstance(expr.b, Tensor) and {expr.a.name, expr.b.name} == set(op.inputs)
-                and expr.a.axes == expr.b.axes == cost.leaves(g, out)):
-            continue
-        live.difference_update(op.inputs)
-        live.add(case.class_of[out])
-        chain.append(name)
-    return chain if len(live) == 1 else []
+from autokernel.compiler.search.ordering import _order
+from autokernel.compiler.search.projections import _partitioned, _siblings, _sum
 
 
 def _shared_scatters(run, *, packed=False):
@@ -339,7 +285,7 @@ def _transports(run, boundary):
         choices = {**routes, **policy, **(exchange if peer else {}), **(scatter if reduce else {})}
         if choices not in seen:
             seen.append(choices)
-            trial = cost._Run(run.case, run.plan, run.blocks, choices, serial=False)
+            trial = cost.ScheduledGraph(run.case, run.plan, run.blocks, choices, serial=False)
             _lift(run, trial, set(), boundary)
             yield trial
 
@@ -412,8 +358,6 @@ def _parameter_stack(run):
 
 def _choices(run, *, layers, boundary, width):
     """Rank independent packing edits for one legal transport and retain the unbundled plan."""
-    from autokernel.compiler.search.refine import _order
-
     ex = _parameter_stack(run)
     if ex is None:
         return []
@@ -460,8 +404,6 @@ def packed_candidates(owners, layers, boundary, width):
                 ranked.append((score, i, key, trial))
     if not ranked:
         raise ValueError("no physical realization meets the parameter storage constraints")
-    from autokernel.compiler.search.refine import _partitioned
-
     programs = list(owners.values())
     selected, counts = {}, Counter()
     for score, i, key, trial in sorted(ranked):

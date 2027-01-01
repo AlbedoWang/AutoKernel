@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from autokernel.mesh.ir import Illegal, Mesh
 from autokernel.compiler.ir.geometry import Builder, coverage, covers, make_box, project
-from autokernel.compiler.cost import Blocks, _Run, _collectives, nbytes
+from autokernel.compiler.cost import Blocks, ScheduledGraph, _collectives, nbytes
 from autokernel.compiler.ir.tasks import Box, Compute
 from autokernel.compiler.ir.signature import CONTRACTING
 from autokernel.compiler.topology import remote
@@ -314,11 +314,11 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None, co
 
 def realizations(case, plan, blocks, read):
     """Price the legal default and optional collective switches on the same mini-plan."""
-    rep = _Run(case, plan, blocks, {}).report()
+    rep = ScheduledGraph(case, plan, blocks, {}).report()
     out = read(rep)
     flip = {k: r for unit in _collectives(rep.groups).values() for k, r in unit.items()}
     if flip:
-        out.nccl = read(_Run(case, plan, blocks, flip).report())
+        out.nccl = read(ScheduledGraph(case, plan, blocks, flip).report())
     return out
 
 
