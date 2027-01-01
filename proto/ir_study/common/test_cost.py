@@ -211,10 +211,10 @@ def _group(report, t, kind):
 
 def _check_transfer(g, m, grp, tr):
     """the copies only: copy_time's receiver merge pass (transfer.py:178-179) is S1's Merge folds"""
-    nccl, ce = lib_time(g, tr, m), copy_time(g, replace(tr, reduction=""), m, "ce")
+    nccl, ce = lib_time(g, tr, m), copy_time(g, replace(tr, merge=""), m, "ce")
     assert grp.options[f"nccl:{grp.kind}"] == nccl and grp.options["ce"] == ce
     print(f"{grp.tensor} {grp.kind}: NCCL {nccl * 1e6:.1f} us, CE {ce * 1e6:.1f} us"
-          + (f" + IR-0 merge pass {(copy_time(g, tr, m, 'ce') - ce) * 1e6:.1f} us" if tr.reduction else "")
+          + (f" + IR-0 merge pass {(copy_time(g, tr, m, 'ce') - ce) * 1e6:.1f} us" if tr.merge else "")
           + f", chosen {grp.chosen} (model)")
 
 

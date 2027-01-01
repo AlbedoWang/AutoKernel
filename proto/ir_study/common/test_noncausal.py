@@ -75,11 +75,11 @@ def test_noncausal_attention_block_equals_op_time(name, family):
     cs = noncausal.case(name, "full")
     prog = program(cs, MESHES[0], family)
     plan = lower(cs, MESHES[0], prog)
-    blocks, fams = Blocks(cs, m, tab), {f.op: f for f in prog.families}
+    blocks, fams = Blocks(cs, m, tab), {f.op: f for f in prog.mappings}
     attention = [t for t in plan.tasks if isinstance(t, Compute) and cs.g.op_by_name(t.op).kind == "attention"]
     for task in attention:
         op = cs.g.op_by_name(task.op)
-        tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fams[task.op].digits))
+        tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fams[task.op].splits))
         best = min(op_time(cs.g, op, tiling, m, tab, impl=impl) for impl in capable_impls(cs.g, op, tiling))
         assert blocks.compute(task.op, task.region) == best, (task.op, task.dev)
     assert len(attention) == 8
