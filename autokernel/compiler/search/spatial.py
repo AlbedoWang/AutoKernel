@@ -30,7 +30,7 @@ from autokernel.runtime.dispatch import capable_impls
 from autokernel.compiler.ir.geometry import make_box
 from autokernel.compiler.cost import Blocks
 from autokernel.compiler.search.coarsen import macro_compute_price, member_family
-from autokernel.compiler.ir.block import Digit, Family, blocks as digit_blocks, check_family, instantiate, values
+from autokernel.compiler.ir.block import AxisSplit, OpMapping, blocks as digit_blocks, check_family, instantiate, values
 from autokernel.compiler.search.price import CONTRACT, INPUT, _need_key, _prod_key, pair
 from autokernel.compiler.search.space import param_options, spatials
 
@@ -38,8 +38,8 @@ from autokernel.compiler.search.space import param_options, spatials
 @dataclass
 class SpatialOption:
     macro: str
-    digits: tuple                   # spatial digits only; a causal axis's first digit may be zigzag
-    merge: str
+    splits: tuple                   # spatial digits only; a causal axis's first digit may be zigzag
+    reduction: str
     dur: tuple                      # per device: compute net of the fusion saving
     saving: tuple                   # per device: the fusion saving
     prod_keys: dict                 # exit class -> key
@@ -47,7 +47,7 @@ class SpatialOption:
 
     @property
     def fam(self):
-        return Family(self.macro, self.digits, self.merge)
+        return OpMapping(self.macro, self.splits, self.reduction)
 
 
 def zigzags(g, spatial):
@@ -58,7 +58,7 @@ def zigzags(g, spatial):
     causal = [i for a, i in first.items() if g.axes[a].has("causal")]
     for flags in itertools.product((False, True), repeat=len(causal)):
         on = {i for i, f in zip(causal, flags) if f}
-        yield tuple(Digit(d.axis, d.n, d.role, d.shift, i in on) for i, d in enumerate(spatial))
+        yield tuple(AxisSplit(d.axis, d.n, d.role, d.shift, i in on) for i, d in enumerate(spatial))
 
 
 def macro_digits(cg, macro, mesh, symmetric_dims=True):
@@ -73,7 +73,7 @@ def macro_digits(cg, macro, mesh, symmetric_dims=True):
     for spatial in spatials(g, list(macro.axes), mesh, symmetric_dims):
         for digits in zigzags(g, spatial):
             try:
-                for f in member_family(cg, macro, Family(macro.name, digits)).values():
+                for f in member_family(cg, macro, OpMapping(macro.name, digits)).values():
                     check_family(g, dims, f)
             except Illegal:
                 continue
@@ -82,7 +82,7 @@ def macro_digits(cg, macro, mesh, symmetric_dims=True):
 
 def option(cg, macro, digits, mesh, blocks):
     g, M = cg.case.g, Mesh(tuple(tuple(d) for d in mesh))
-    fam = Family(macro.name, digits)
+    fam = OpMapping(macro.name, digits)
     fams = member_family(cg, macro, fam)
     zig = tuple((d.axis, d.zigzag) for d in digits if g.axes[d.axis].has("causal"))
     slots = {op: instantiate(g, M, f) for op, f in fams.items()}
@@ -96,7 +96,7 @@ def option(cg, macro, digits, mesh, blocks):
     for t in macro.inputs:
         rd = [op for op in macro.ops if t in g.op_by_name(op).inputs]
         need[t] = (tuple(_need_key(g, M, fams[op], g.op_by_name(op), slots[op], t) for op in rd), zig)
-    return SpatialOption(macro.name, digits, fam.merge, dur, saving, prod, need)
+    return SpatialOption(macro.name, digits, fam.reduction, dur, saving, prod, need)
 
 
 def _options(cg, macro, mesh, blocks, symmetric_dims):
@@ -118,7 +118,7 @@ def _options(cg, macro, mesh, blocks, symmetric_dims):
             if all(blocks.summed(o, out, p[1]) for slot in pieces for p in slot if p and p[1]):
                 prod[t] = ((op, "replicated", pieces), zig)
         if prod:
-            yield replace(base, merge="replicated", prod_keys={**base.prod_keys, **prod})
+            yield replace(base, reduction="replicated", prod_keys={**base.prod_keys, **prod})
 
 
 _W = {}
@@ -219,7 +219,7 @@ class SpatialSpace:
         return {t: dict(v) for t, v in prod.items() if t in need}, {t: dict(v) for t, v in need.items()}
 
     def _ends(self, t, p, c):
-        """(producer member Family or None, reader Family / fused readers or None, placement or None, the contract of a
+        """(producer member OpMapping or None, reader OpMapping / fused readers or None, placement or None, the contract of a
         weight gradient's need key or None: its weight's start placement k, [(dev, Box)])"""
         producer = placement = readers = contract = None
         if p[0] == "macro":

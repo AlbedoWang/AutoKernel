@@ -60,7 +60,7 @@ from gurobipy import GRB
 from autokernel.mesh.ir import Mesh
 from autokernel.compiler.topology import remote
 from autokernel.compiler.search.coarsen import _branches, unpack
-from autokernel.compiler.ir.block import Family, Program
+from autokernel.compiler.ir.block import OpMapping, BlockProgram
 from autokernel.compiler.lower import computed
 from autokernel.compiler.search.milp import MILP, US, _lags
 from autokernel.compiler.search.price import CONTRACT, INPUT
@@ -76,7 +76,7 @@ def dominated(options):
         for q, p in enumerate(options):
             if q == r or q in out:
                 continue
-            if (p.prod_keys == o.prod_keys and p.need_keys == o.need_keys and p.merge == o.merge
+            if (p.prod_keys == o.prod_keys and p.need_keys == o.need_keys and p.reduction == o.reduction
                     and all(a <= b for a, b in zip(p.dur, o.dur)) and (p.dur != o.dur or q < r)):
                 out.add(r)
                 break
@@ -163,7 +163,7 @@ class SpatialMILP(MILP):
                   for op in ops for r in range(len(S.options[op]))}
         if not zigzag:
             for (op, r), v in self.x.items():
-                if any(d.zigzag for d in S.options[op][r].digits):
+                if any(d.zigzag for d in S.options[op][r].splits):
                     v.ub = 0
         self.use = {op: m.addVar(vtype=GRB.BINARY, name=f"use[{op}]") if op in S.optional else 1 for op in ops}
         if default_gprime:
@@ -476,8 +476,8 @@ class Skeleton:
     original: dict                  # MacroOp -> option index of the SpatialSpace
     mat: dict
     z: dict
-    program: Program                # unpacked (op level), no weight starts
-    macro_program: Program
+    program: BlockProgram                # unpacked (op level), no weight starts
+    macro_program: BlockProgram
     found: list                     # [(lambda, rank in its sweep, solve record)]
 
 
@@ -490,9 +490,9 @@ def skeleton_programs(view, sel, mat):
     choice = {c: p for c, ps in cs.alternatives.items() for p in ps if p in used and cs.choice.get(c) != p}
     choice.update((c, w) for c, w in sp.residents.items() if mat.get(w, 0) > 0.5)
     keep = set(computed(cs, {**cs.choice, **choice}))
-    fams = [Family(mc.name, view.options[mc.name][sel[mc.name]].digits, view.options[mc.name][sel[mc.name]].merge)
+    fams = [OpMapping(mc.name, view.options[mc.name][sel[mc.name]].splits, view.options[mc.name][sel[mc.name]].reduction)
             for mc in cg.macros if mc.name in sel and set(mc.ops) <= keep]
-    mp = Program(tuple(fams), (), tuple(sorted(choice.items())))
+    mp = BlockProgram(tuple(fams), (), tuple(sorted(choice.items())))
     return mp, unpack(cg, mp)
 
 

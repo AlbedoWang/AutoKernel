@@ -88,7 +88,7 @@ def _precomputed(cs, mesh, name, absorbed, sharded):
         return prog
     products = sorted(n for c, n in choice.items() if n in cs.params and c in cs.g.extraction.residents)
     heads = P.over(mesh, C.roles(cs, choice).heads[0])
-    return replace(prog, params=tuple((n, heads) for n in products))
+    return replace(prog, parameter_placement=tuple((n, heads) for n in products))
 
 
 def catalog_keys(cs, mesh):

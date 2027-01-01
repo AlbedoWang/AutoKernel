@@ -84,7 +84,7 @@ def search():
                 break
             _,program=skeleton_programs(view,row["sel"],row["mat"])
             params=tuple((w,space.placements[w][i]) for w,i in row["z"].items())
-            program=replace(program,params=params)
+            program=replace(program,parameter_placement=params)
             try:
                 plan=lower(part,mesh,program)
                 price(ext,plan,m,tab,blocks)

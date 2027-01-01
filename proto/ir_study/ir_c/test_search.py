@@ -63,7 +63,7 @@ def _programs():
     for seed in RANDOM:
         rng = random.Random(seed)
         prog = SP.sample_program(cs, MESH, rng, order)
-        while any(f.kernel != "own" for f in prog.families):
+        while any(f.kernel != "own" for f in prog.mappings):
             prog = SP.sample_program(cs, MESH, rng, order)
         out.append((f"random seed={seed}", prog, False))
     return out
@@ -74,14 +74,14 @@ PROGRAMS = _programs()
 
 def solve(cs, m, tab, prog, choose_fusion):
     """(space, fixed MILP solved, the program as fused, its plan, S1's report)"""
-    sp = Space(cs, MESH, {f.op: [replace(f, kernel="own")] for f in prog.families},
-               {w: [dict(prog.params).get(w)] for w in cs.params}, m, tab)
+    sp = Space(cs, MESH, {f.op: [replace(f, kernel="own")] for f in prog.mappings},
+               {w: [dict(prog.parameter_placement).get(w)] for w in cs.params}, m, tab)
     if choose_fusion:
         free = MILP(sp, threads=4)
         free.m.Params.OutputFlag = 0
         free.solve(300)
         prog = free.program()
-    kernel = {f.op: f.kernel for f in prog.families}
+    kernel = {f.op: f.kernel for f in prog.mappings}
     fused = {e for e in candidates(sp) if kernel.get(e[1]) == kernel.get(e[2]) != "own"}
     mi = MILP(sp, fused=fused, threads=4)
     mi.m.Params.OutputFlag = 0

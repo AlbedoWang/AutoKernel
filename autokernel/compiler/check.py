@@ -203,11 +203,11 @@ class _Run:
         contract, _ = self.case.io(self.plan.mesh)
         for t, places in self.plan.inputs.items():
             if t not in self.case.inputs and t not in self.case.params:
-                self.bad("V4", f"Plan.inputs: {t} is neither an input nor a parameter of {self.case.name}")
+                self.bad("V4", f"TaskGraph.inputs: {t} is neither an input nor a parameter of {self.case.name}")
                 continue
             c = self.resident.get(t, t)
             for dev, box in places:
-                what = f"Plan.inputs {t} on device {dev}"
+                what = f"TaskGraph.inputs {t} on device {dev}"
                 reg = self.region(box, leaves(self.g, c), what)
                 if reg is None or not self.device(dev, what):
                     continue
@@ -370,10 +370,10 @@ class _Run:
         _, contract = self.case.io(self.plan.mesh, self.plan.inputs)        # (a weight's gradient: where it starts)
 
         def places(ps, t):
-            return {(d, self.region(b, leaves(self.g, t), f"Plan.outputs {t}")) for d, b in ps}
+            return {(d, self.region(b, leaves(self.g, t), f"TaskGraph.outputs {t}")) for d, b in ps}
         if set(self.plan.outputs) != set(contract) or any(places(self.plan.outputs[t], t) != places(ps, t)
                                                           for t, ps in contract.items()):
-            self.bad("V4", "Plan.outputs is not the case's output contract")
+            self.bad("V4", "TaskGraph.outputs is not the case's output contract")
         self.step = math.inf                            # the outputs' pieces stay resident to the end
         for t, ps in contract.items():
             for dev, box in ps:

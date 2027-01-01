@@ -69,13 +69,13 @@ def space_work(args):
     """the extents of every computed region of the families of a chunk of skeletons"""
     case_name, mesh, op_name, sks = args
     from autokernel.mesh.ir import Mesh
-    from proto.ir_study.ir_c.ir import Family, instantiate
+    from proto.ir_study.ir_c.ir import OpMapping, instantiate
     t0 = time.time()
     g = _env(case_name)["cs"].g
     op, M = g.op_by_name(op_name), Mesh(tuple(tuple(d) for d in mesh))
     exts = set()
     for sk in sks:
-        for _, per in instantiate(g, M, Family(op_name, sk)):
+        for _, per in instantiate(g, M, OpMapping(op_name, sk)):
             exts.update(ext_of(g, op, reg) for _, reg in per.values() if reg is not None)
     return case_name, tuple(map(tuple, mesh)), op_name, len(sks), time.time() - t0, exts
 

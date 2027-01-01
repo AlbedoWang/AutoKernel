@@ -1,4 +1,4 @@
-"""Weight starts of an Block IR program: where every weight it reads starts (Program.params), chosen among the 1/N
+"""Weight starts of a Block IR program: where every weight it reads starts (BlockProgram.parameter_placement), chosen among the 1/N
 placements by coordinate descent on S1 -- one routine shared by the expert baseline (results/search/step3/
 b_baseline.py) and Stage 2 (lns.py, M4_WeightCoord).
 
@@ -40,7 +40,7 @@ REL = 1e-9
 def program_weights(cs, prog):
     """the weights the program's lowering places (lower.place_params): model weights its computed ops read, and the
     resident weights its G' takes for a class some computed op reads"""
-    choice = {**cs.choice, **dict(prog.choice)}
+    choice = {**cs.choice, **dict(prog.graph_selection)}
     read = {t for op in computed(cs, choice) for t in cs.g.op_by_name(op).inputs}
     out = [w for w in cs.params if w in read]
     out += [n for c, n in choice.items() if n in cs.params and c in read and n not in out]
@@ -49,7 +49,7 @@ def program_weights(cs, prog):
 
 def placed_as(cs, prog, w):
     """the class lowering places weight w under: w itself, or the class whose G' choice is the resident w"""
-    choice = {**cs.choice, **dict(prog.choice)}
+    choice = {**cs.choice, **dict(prog.graph_selection)}
     return next((c for c, n in choice.items() if n == w and c != w), w)
 
 
@@ -77,7 +77,7 @@ def gather_bytes(cs, mesh, prog, weights, options):
 
 def reader_order(cs, prog, weights):
     """weights by the case.ops position of their first reader under G', ties by name"""
-    choice = {**cs.choice, **dict(prog.choice)}
+    choice = {**cs.choice, **dict(prog.graph_selection)}
     ops = computed(cs, choice)
     pos = {op: cs.ops.index(op) for op in ops}
 
@@ -116,7 +116,7 @@ def weight_coord_descent(cs, mesh, prog, m, tab, blocks):
         if idx not in memo:
             params = tuple((w, options[w][i]) for w, i in zip(order, idx))
             try:
-                r = price(cs, lower(cs, mesh, replace(prog, params=params)), m, tab, blocks)
+                r = price(cs, lower(cs, mesh, replace(prog, parameter_placement=params)), m, tab, blocks)
                 memo[idx] = (r.makespan, r.breakdown)
             except (Illegal, ValueError, IndexError) as ex:
                 memo[idx] = (math.inf, None)

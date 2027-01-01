@@ -46,7 +46,7 @@ from proto.ir_study.common.signature import signature
 from proto.ir_study.ir_c import experts as E
 from proto.ir_study.ir_c import space as SP
 from proto.ir_study.ir_c.factored import FMILP, FSpace
-from proto.ir_study.ir_c.ir import MERGES, Family, instantiate, timed
+from proto.ir_study.ir_c.ir import MERGES, OpMapping, instantiate, timed
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.milp import MILP, US
 from proto.ir_study.ir_c.price import Space, _need_key, _prod_key, option, pair
@@ -70,13 +70,13 @@ def sizes(cs, mesh, samples, rng):
             row["cores"] += layouts
             row["families_own"] += layouts * own
             row["families_own_skeletons"] += own
-            slots = instantiate(g, M, Family(op, digits))
+            slots = instantiate(g, M, OpMapping(op, digits))
             for t in dict.fromkeys(o.inputs):
                 for r in SP.route_options(g, o, digits, t):
-                    need[t].add(hash(_need_key(g, M, Family(op, digits, routes=((t, r),)), o, slots, t)))
+                    need[t].add(hash(_need_key(g, M, OpMapping(op, digits, routing=((t, r),)), o, slots, t)))
             for out in o.outputs:
                 for merge in MERGES:
-                    prod[cs.class_of[out]].add(hash(_prod_key(cs, M, Family(op, digits, merge=merge), o, slots, out)))
+                    prod[cs.class_of[out]].add(hash(_prod_key(cs, M, OpMapping(op, digits, reduction=merge), o, slots, out)))
         row["count_seconds"] = round(time.time() - t0, 1)
         fams[op] = [_sample(cs, o, mesh, rng) for _ in range(samples)]
         t0 = time.time()
@@ -137,11 +137,11 @@ def experts_space(cs, mesh, one_n=False):
         except (Illegal, ValueError, IndexError):
             continue
         names.append((label, knobs))
-        for f in prog.families:
+        for f in prog.mappings:
             f = replace(f, kernel="own")
             if f not in fams[f.op]:
                 fams[f.op].append(f)
-        for w, d in prog.params:
+        for w, d in prog.parameter_placement:
             if d not in places[w]:
                 places[w].append(d)
     if one_n:

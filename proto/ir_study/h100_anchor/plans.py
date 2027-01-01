@@ -61,8 +61,8 @@ HELD_OUT = {
 
 
 def unfused(prog):
-    return replace(prog, families=tuple(replace(f, kernel="own") if f.kernel.startswith("group:") else f
-                                        for f in prog.families))
+    return replace(prog, mappings=tuple(replace(f, kernel="own") if f.kernel.startswith("group:") else f
+                                        for f in prog.mappings))
 
 
 def make(cs, mesh, program, knobs):
@@ -76,7 +76,7 @@ def placed_weights(cs, prog):
     """the weights the program's lowering places (b_baseline.weights): model weights its computed ops read, and the
     resident weights its G' takes for a class some computed op reads"""
     from proto.ir_study.ir_c.lower import computed
-    choice = {**cs.choice, **dict(prog.choice)}
+    choice = {**cs.choice, **dict(prog.graph_selection)}
     read = {t for op in computed(cs, choice) for t in cs.g.op_by_name(op).inputs}
     out = [w for w in cs.params if w in read]
     return out + [n for c, n in choice.items() if n in cs.params and c in read and n not in out]
@@ -106,7 +106,7 @@ def best_one_n(cs, mesh, prog, m, tab, blocks):
     rows, best = [], None
     for combo in itertools.product(*[[(w, d) for d in SP.param_options(cs.g, w, mesh)] for w in ws]):
         try:
-            t = price(cs, lower(cs, mesh, replace(prog, params=combo)), m, tab, blocks).makespan
+            t = price(cs, lower(cs, mesh, replace(prog, parameter_placement=combo)), m, tab, blocks).makespan
         except (Illegal, ValueError, IndexError) as ex:
             rows.append(([[w, [x.axis for x in d]] for w, d in combo], f"{type(ex).__name__}: {ex}"[:200]))
             continue
@@ -128,11 +128,11 @@ def programs(cs, mesh, m, tab, blocks, specs=SPECS):
         elif label == "b":
             prog = unfused(program_from_json(json.load(open(CP3C))["rows_"][0]["program"]))
             params, rows = best_one_n(cs, mesh, prog, m, tab, blocks)
-            out[label] = (name, replace(prog, params=params), dict(source="enumerated unfused (b_baseline rule)",
+            out[label] = (name, replace(prog, parameter_placement=params), dict(source="enumerated unfused (b_baseline rule)",
                                                                     combos=rows))
         else:
             rec = base[(key[0], json.dumps(key[1], sort_keys=True))]["best"]["params"]
-            prog = replace(make(cs, mesh, *key), params=one_n(cs, mesh, rec))
+            prog = replace(make(cs, mesh, *key), parameter_placement=one_n(cs, mesh, rec))
             out[label] = (name, prog, dict(source="b_baseline.json best (fused enumeration)", recorded=rec))
     return out
 
@@ -177,7 +177,7 @@ def main(out_dir, held_out=False, override=False):
                     f"{sum(isinstance(t, Compute) for t in plan.tasks)} / {sum(isinstance(t, Move) for t in plan.tasks)}"
                     f" / {sum(isinstance(t, Merge) for t in plan.tasks)} | {len(r.groups)} |")
         print(f"{label} {name}: S1 {r.makespan * 1e3:.4f} ms; weights {how['source']}; "
-              f"params {[[w, [x.axis for x in d]] for w, d in prog.params]}", flush=True)
+              f"params {[[w, [x.axis for x in d]] for w, d in prog.parameter_placement]}", flush=True)
         for t, kind, ch in chosen:
             n = sum(1 for g in r.groups if (g.tensor, g.kind, g.chosen) == (t, kind, ch))
             print(f"    {n:3d} group(s) {t} {kind} -> {ch}", flush=True)

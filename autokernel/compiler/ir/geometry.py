@@ -11,7 +11,7 @@ device holds, so that a caller states where and when work runs and the Builder d
                     its inputs allow (one block of an op per device and step: a chunked op becomes a time loop)
 Explicit move / merge / compute(at=...) are for patterns whose moves are not direct (rings: forwarding, partial passing).
 Pieces are named by class (case.class_of of an op's output), as plans name them (NOTES_check.md).  A class G' takes as
-its resident parameter (plan.py: Plan.choice) is an input: Plan.inputs names the parameter, pieces and reads the class;
+its resident parameter (plan.py: TaskGraph.choice) is an input: TaskGraph.inputs names the parameter, pieces and reads the class;
 a caller places it by the parameter's name, else it starts where it is read.  Nothing here names an op, an axis or a
 parallelism pattern.
 """
@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from autokernel.mesh.ir import Mesh
 from autokernel.compiler.topology import WORLD
 from autokernel.compiler.ir.tasks import leaves
-from autokernel.compiler.ir.tasks import Box, Compute, Merge, Move, Plan
+from autokernel.compiler.ir.tasks import Box, Compute, Merge, Move, TaskGraph
 
 
 # ----------------------------------------------------------------------------------------------- boxes
@@ -215,12 +215,12 @@ class _Piece:
 
 
 class Builder:
-    """Emits a Plan on `mesh` for `case` (common/cases.Case).  Devices are ranks of autokernel.mesh.ir.Mesh."""
+    """Emits a TaskGraph on `mesh` for `case` (common/cases.Case).  Devices are ranks of autokernel.mesh.ir.Mesh."""
 
     def __init__(self, case, mesh, name, choice):
         self.case, self.g = case, case.g
         self.mesh = Mesh(tuple(mesh))
-        self.plan = Plan(case.name, tuple(mesh), name=name, choice=dict(choice))
+        self.plan = TaskGraph(case.name, tuple(mesh), name=name, choice=dict(choice))
         self.held = defaultdict(list)          # (dev, tensor) -> [_Piece]
         self.last = {}                         # (op or tensor, dev) -> last step (chunks of one op / stream serialize)
         self.launches = defaultdict(int)
@@ -238,7 +238,7 @@ class Builder:
         return range(self.mesh.world)
 
     def place(self, t, dev, box):
-        """t[box] resident on dev before the plan starts (Plan.inputs; a resident parameter G' takes is held as its
+        """t[box] resident on dev before the plan starts (TaskGraph.inputs; a resident parameter G' takes is held as its
         class, over the class's leaf axes)"""
         box = make_box(self.g, dict(box.ranges))
         self.plan.inputs.setdefault(t, []).append((dev, box))

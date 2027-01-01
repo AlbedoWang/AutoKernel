@@ -16,7 +16,7 @@ from autokernel.compiler.cost import nbytes
 from autokernel.compiler.ir.tasks import Box, Compute
 from autokernel.compiler.artifacts import load, plan_from, plan_json, program_from_json, program_json
 from autokernel.runtime.layout import Replay
-from autokernel.compiler.ir.block import Family, Program
+from autokernel.compiler.ir.block import OpMapping, BlockProgram
 from autokernel.compiler.lower import lower
 from binding import b, cb, bindings, g, instantiate, params, s, updates
 from ends import part, initial
@@ -51,14 +51,14 @@ def combine():
     pieces = [exterior] + [instantiate(i, program)[1] for i in range(len(bindings))]
     families, placements, choices, fences = {}, {}, {}, []
     for i, piece in enumerate(pieces):
-        for fam in piece.families:
+        for fam in piece.mappings:
             if fam.kernel.startswith("group:"):
                 fam = replace(fam, kernel=f"group:{i}:{fam.kernel}")
             if fam.op in families:
                 raise ValueError(("multiple owners", fam.op))
             families[fam.op] = fam
-        placements.update(piece.params)
-        choices.update(piece.choice)
+        placements.update(piece.parameter_placement)
+        choices.update(piece.graph_selection)
         fences.extend(piece.fences)
     assert placements.keys() == params
     paired = {}
@@ -66,7 +66,7 @@ def combine():
         w, _ = op.inputs
         (nxt,) = op.outputs
         paired[cb[nxt]] = w
-        families[op.name] = Family(op.name, placements[w])
+        families[op.name] = OpMapping(op.name, placements[w])
     ops = tuple(n for n in s.seq if n not in initial)
     assert set(ops) == families.keys()
     ports = {t: cb[t] for n in ops for t in b.op_by_name(n).outputs}
@@ -89,7 +89,7 @@ def combine():
         paired=paired,
         traced_names=trace_ports(inputs, outputs),
     )
-    combined = Program(
+    combined = BlockProgram(
         tuple(families[n] for n in ops), tuple(placements.items()), tuple(choices.items()), tuple(fences)
     )
     print("covered", len(initial), "fixed", len(ops), "dynamic", Counter(b.op_by_name(n).phase for n in ops))

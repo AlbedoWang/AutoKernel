@@ -25,16 +25,16 @@ def _gradient_owners(case, program):
     coordinate unused by the contraction instead selects its own weight shard.
     Preserve an outer varying coordinate as a local digit for interleaved shards.
     """
-    weights = dict(program.params)
-    read = {case.class_of.get(t, t) for f in program.families for t in case.g.op_by_name(f.op).inputs}
+    weights = dict(program.parameter_placement)
+    read = {case.class_of.get(t, t) for f in program.mappings for t in case.g.op_by_name(f.op).inputs}
     patch = {}
-    for f in program.families:
+    for f in program.mappings:
         op = case.g.op_by_name(f.op)
         if op.kind != "einsum" or len(op.outputs) != 1 or op.spec.get("fn"):
             continue
         out = case.class_of[op.outputs[0]]
         layout = weights.get(case.paired.get(out))
-        if not layout or out in read or any(d.axis not in op.contract_axes for d in f.digits):
+        if not layout or out in read or any(d.axis not in op.contract_axes for d in f.splits):
             continue
         used = {d.role for d in _spatial(f)}
         if all(d.role in used for d in layout):
@@ -51,49 +51,49 @@ def _gradient_owners(case, program):
                 inner.add(d.axis)
             elif d.axis in inner:
                 extra.append(replace(d, role=ir.LOCAL))
-        patch[f.op] = replace(f, digits=f.digits + tuple(reversed(extra)))
+        patch[f.op] = replace(f, splits=f.splits + tuple(reversed(extra)))
     if not patch:
         return program
-    return replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+    return replace(program, mappings=tuple(patch.get(f.op, f) for f in program.mappings))
 
 
 def _gather_layout(space, program):
     """Offer a rank-ordered layout for matrices every reader gathers in full."""
-    weights = {w for w, _ in program.params if len(space.g.tensors[w].axes) > 1}
+    weights = {w for w, _ in program.parameter_placement if len(space.g.tensors[w].axes) > 1}
     read, sliced = set(), set()
-    for f in program.families:
+    for f in program.mappings:
         op = space.g.op_by_name(f.op)
         for t in weights.intersection(op.inputs):
             read.add(t)
             rename = op.spec.get("rename", {}).get(t, {})
             axes = {rename.get(a, a) for a in leaves(space.g, t)}
-            if any(d.axis in axes for d in f.digits):
+            if any(d.axis in axes for d in f.splits):
                 sliced.add(t)
     params = []
-    for t, layout in program.params:
+    for t, layout in program.parameter_placement:
         if t in read and t not in sliced:
             lead = leaves(space.g, t)[0]
             layout = next((ds for ds in space.placements[t]
                            if tuple((d.role, d.n) for d in ds) == space.mesh
                            and all(d.axis == lead for d in ds)), layout)
         params.append((t, layout))
-    return replace(program, params=tuple(params))
+    return replace(program, parameter_placement=tuple(params))
 
 
 def _consumer_splits(moves, program):
     """Try gathering the operands of an expanding contraction at its output owners."""
     case, g = moves.case, moves.g
     users = defaultdict(set)
-    for f in program.families:
+    for f in program.mappings:
         for t in g.op_by_name(f.op).inputs:
             users[case.class_of.get(t, t)].add(_spatial(f))
 
     edits = defaultdict(dict)
-    for f in program.families:
+    for f in program.mappings:
         op = g.op_by_name(f.op)
         if (op.kind != "einsum" or op.spec.get("fn") or len(op.outputs) != 1 or
-                f.kernel.startswith("group:") or not all(is_spatial(d) for d in f.digits) or
-                not any(d.axis in op.contract_axes for d in f.digits)):
+                f.kernel.startswith("group:") or not all(is_spatial(d) for d in f.splits) or
+                not any(d.axis in op.contract_axes for d in f.splits)):
             continue
         y, = op.outputs
         layouts = users[case.class_of[y]]
@@ -111,14 +111,14 @@ def _consumer_splits(moves, program):
 
     for phases in _subsets(edits):
         patch = {op: fam for phase in phases for op, fam in edits[phase].items()}
-        yield replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+        yield replace(program, mappings=tuple(patch.get(f.op, f) for f in program.mappings))
 
 
 def _shared_reads(space, moves, program):
     """Offer either reader's layout when a backward contraction reuses all forward operands and a result."""
-    families = {f.op: f for f in program.families if not f.kernel.startswith("group:")
+    families = {f.op: f for f in program.mappings if not f.kernel.startswith("group:")
                 and f.op in moves.cg.macro_by_name and moves.macro(f.op).is_contracting
-                and all(is_spatial(d) for d in f.digits)}
+                and all(is_spatial(d) for d in f.splits)}
     for name, bwd in families.items():
         if moves.g.op_by_name(name).phase != "bwd":
             continue
@@ -127,22 +127,22 @@ def _shared_reads(space, moves, program):
                     or not set(moves.macro(parent).inputs) <= set(moves.macro(name).inputs)):
                 continue
             fwd = families[parent]
-            if fwd.digits == bwd.digits:
+            if fwd.splits == bwd.splits:
                 continue
             for dst, src in ((fwd, bwd), (bwd, fwd)):
-                if not any(o.digits == src.digits for o in space.options[dst.op]):
+                if not any(o.splits == src.splits for o in space.options[dst.op]):
                     continue
-                trial = moves.family(moves.macro(dst.op), src.digits, like=dst)
+                trial = moves.family(moves.macro(dst.op), src.splits, like=dst)
                 if trial is not None and moves.legal(trial):
-                    yield replace(program, families=tuple(trial if f.op == dst.op else f for f in program.families))
+                    yield replace(program, mappings=tuple(trial if f.op == dst.op else f for f in program.mappings))
 
 
 def _storage(case, mesh, program):
     """A full mesh partition already present in the graph can also be a persistent matrix layout."""
-    targets = dict(program.params)
+    targets = dict(program.parameter_placement)
     distributed = remote(range(prod(n for _, n in mesh)))
     cohorts = defaultdict(set)
-    for family in program.families:
+    for family in program.mappings:
         op = case.g.op_by_name(family.op)
         digits = _spatial(family)
         if len(digits) <= len(mesh) or any(prod(d.n for d in digits if d.role == u) != n for u, n in mesh):
@@ -170,7 +170,7 @@ def _storage(case, mesh, program):
                         cohorts[layout].add(weight)
     for digits, tensors in cohorts.items():
         for cohort in _subsets(tensors):
-            yield replace(program, params=tuple((w, digits if w in cohort else ds) for w, ds in program.params))
+            yield replace(program, parameter_placement=tuple((w, digits if w in cohort else ds) for w, ds in program.parameter_placement))
 
 
 def _subsets(names):
@@ -202,7 +202,7 @@ def _projection_layouts(moves, program, macros):
                     if spatial not in moves.options(name):
                         break
                     f = macros[name]
-                    times = moves.remap(tuple(d for _, d in ir.timed(f.digits)), f.digits, spatial)
+                    times = moves.remap(tuple(d for _, d in ir.timed(f.splits)), f.splits, spatial)
                     trial = moves.family(moves.macro(name), spatial + (times or ()), like=f)
                     if trial is None or not moves.legal(trial):
                         break
@@ -213,20 +213,20 @@ def _projection_layouts(moves, program, macros):
                         aligned.update(patch)
             for weights in _subsets(edits):
                 changes = {n: f for w in weights for n, f in edits[w].items()}
-                yield replace(program, families=tuple(changes.get(f.op, f) for f in program.families))
+                yield replace(program, mappings=tuple(changes.get(f.op, f) for f in program.mappings))
         if aligned:
-            yield replace(program, families=tuple(aligned.get(f.op, f) for f in program.families))
+            yield replace(program, mappings=tuple(aligned.get(f.op, f) for f in program.mappings))
 
 
 def _layouts(moves, program):
     """Align shared projections or split equal-incidence axes individually or in concert."""
     graph, cg = moves.g, moves.cg
     # Contractions are singleton macros. A separate pointwise chain may now end in a distributed sum.
-    macros = {f.op: f for f in program.families if f.op in cg.macro_by_name}
+    macros = {f.op: f for f in program.mappings if f.op in cg.macro_by_name}
     if remote(range(prod(moves.dims.values()))):
         yield from _projection_layouts(moves, program, macros)
     choices = defaultdict(set)
-    for f in program.families:
+    for f in program.mappings:
         op = graph.op_by_name(f.op)
         if op.kind != "einsum" or len(op.inputs) != 2 or len(op.outputs) != 1:
             continue
@@ -253,7 +253,7 @@ def _layouts(moves, program):
                         ds = ds[::-1]
                     if ds not in moves.options(name):
                         break
-                    time = moves.remap(tuple(d for d in f.digits if not is_spatial(d)), f.digits, ds)
+                    time = moves.remap(tuple(d for d in f.splits if not is_spatial(d)), f.splits, ds)
                     trial = moves.family(macro, ds + (time or ()), like=f)
                     if trial is None or not moves.legal(trial):
                         trial = moves.anchored(macro, f, ds)
@@ -262,10 +262,10 @@ def _layouts(moves, program):
                     patch.update(coarsen.member_family(cg, macro, trial))
                 else:
                     # Re-expand only the changed macros. A group spanning an edited boundary must remain intact.
-                    touched = {f.kernel for f in program.families if f.op in patch and f.kernel.startswith("group:")}
-                    if any(f.kernel in touched and f.op not in patch for f in program.families):
+                    touched = {f.kernel for f in program.mappings if f.op in patch and f.kernel.startswith("group:")}
+                    if any(f.kernel in touched and f.op not in patch for f in program.mappings):
                         continue
-                    candidate = replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+                    candidate = replace(program, mappings=tuple(patch.get(f.op, f) for f in program.mappings))
                     if candidate not in seen:
                         seen.add(candidate)
                         yield candidate
@@ -273,7 +273,7 @@ def _layouts(moves, program):
 
 def _rotations(moves, program):
     """Jointly change ownership and time. Forward all operands eligible for the same rotation."""
-    for i, family in enumerate(program.families):
+    for i, family in enumerate(program.mappings):
         macro = moves.macro(moves.cg.op_to_macro[family.op])
         if len(macro.ops) != 1 or not macro.is_contracting or family.kernel != "own":
             continue
@@ -284,10 +284,10 @@ def _rotations(moves, program):
             if not routes:
                 continue
             for merge in ir.MERGES if moves.is_partial(macro, digits) else ("consumer",):
-                trial = ir.Family(macro.name, digits, merge=merge, routes=routes)
+                trial = ir.OpMapping(macro.name, digits, reduction=merge, routing=routes)
                 if moves.legal(trial):
-                    families = program.families[:i] + (replace(trial, op=op.name),) + program.families[i+1:]
-                    yield replace(program, families=families)
+                    families = program.mappings[:i] + (replace(trial, op=op.name),) + program.mappings[i+1:]
+                    yield replace(program, mappings=families)
 
 
 def _tiles(moves, program, parent=None):
@@ -298,7 +298,7 @@ def _tiles(moves, program, parent=None):
     local_dim = moves.mesh[-1][0] if parent is not None and world > WORLD and moves.mesh[-1][1] == WORLD else None
     remote_inputs = {g.tensor for g in parent.groups if remote(g.members)} if local_dim else set()
     edits = defaultdict(lambda: defaultdict(dict))
-    for family in program.families:
+    for family in program.mappings:
         op = moves.g.op_by_name(family.op)
         if op.kind != "einsum":
             continue
@@ -316,9 +316,9 @@ def _tiles(moves, program, parent=None):
                 continue
             prefixes = [()]
             if not shift and peers in space.LOCALS and (used == 1 or peers < world):
-                prefixes.append((ir.Digit(a, peers, ir.LOCAL),))
+                prefixes.append((ir.AxisSplit(a, peers, ir.LOCAL),))
             for prefix in prefixes:
-                digits = spatial + prefix + (ir.Digit(a, n, ir.TIME[0], shift=shift),)
+                digits = spatial + prefix + (ir.AxisSplit(a, n, ir.TIME[0], shift=shift),)
                 trial = moves.family(macro, digits, like=family)
                 if trial is not None and moves.legal(trial):
                     edits[n, bool(shift), bool(prefix), local_shift][a in op.contract_axes][op.name] = replace(
@@ -326,7 +326,7 @@ def _tiles(moves, program, parent=None):
     for groups in edits.values():
         for subset in _subsets(groups):
             patch = {op: f for k in subset for op, f in groups[k].items()}
-            tiled = replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+            tiled = replace(program, mappings=tuple(patch.get(f.op, f) for f in program.mappings))
             yield tiled
             if not remote_inputs:
                 continue
@@ -337,25 +337,25 @@ def _tiles(moves, program, parent=None):
                 routes = {t: "hoist" for t in op.inputs if t in remote_inputs
                           and axis in ir.reads(moves.g, op, t) and family.route(t) == "stream"}
                 if routes:
-                    hoisted[name] = replace(family, routes=tuple(sorted((dict(family.routes) | routes).items())))
+                    hoisted[name] = replace(family, routing=tuple(sorted((dict(family.routing) | routes).items())))
             if hoisted:
-                yield replace(tiled, families=tuple(hoisted.get(f.op, f) for f in tiled.families))
+                yield replace(tiled, mappings=tuple(hoisted.get(f.op, f) for f in tiled.mappings))
 
 
 def _joins(case, program):
     """Join compatible pointwise groups even when an intermediate has other readers."""
-    ops = {f.op: case.g.op_by_name(f.op) for f in program.families}
+    ops = {f.op: case.g.op_by_name(f.op) for f in program.mappings}
     producers, successors, groups = defaultdict(set), defaultdict(set), defaultdict(set)
     legal = set()
     edges = []
     external = set(case.outputs) | set(case.params) | set(case.inputs)
-    for f in program.families:
+    for f in program.mappings:
         op = ops[f.op]
         groups[f.kernel if f.kernel.startswith("group:") else f.op].add(f.op)
         for out in op.outputs:
             producers[case.class_of[out]].add(f.op)
-        if (op.kind not in CONTRACTING and not space.partial(case, op, f.digits)
-                and not f.routes and f.op not in program.fences):
+        if (op.kind not in CONTRACTING and not space.partial(case, op, f.splits)
+                and not f.routing and f.op not in program.fences):
             legal.add(f.op)
     for name, op in ops.items():
         for t in op.inputs:
@@ -378,7 +378,7 @@ def _joins(case, program):
 
     original = {u: group for group in groups.values() for u in group}
     current = original.copy()
-    layout = {f.op: (ops[f.op].phase, f.digits) for f in program.families}
+    layout = {f.op: (ops[f.op].phase, f.splits) for f in program.mappings}
     changed = True
     while changed:
         changed = False
@@ -390,18 +390,18 @@ def _joins(case, program):
                 current.update(dict.fromkeys(merged, merged))
                 changed = True
     if current != original:
-        yield replace(program, families=tuple(
+        yield replace(program, mappings=tuple(
             replace(f, kernel="group:grp:" + min(current[f.op])) if current[f.op] != original[f.op] else f
-            for f in program.families))
+            for f in program.mappings))
 
 
 def _coarser(case, mesh, program):
     """Retain lower's normal routes. Vary existing time splits alone and for matching contractions."""
     groups = defaultdict(set)
-    families = {f.op: f for f in program.families}
-    for f in program.families:
-        ticks = [d for d in f.digits if d.role in ir.TIME]
-        if len(ticks) != 1 or ticks[0].shift or any(d.role == ir.LOCAL for d in f.digits):
+    families = {f.op: f for f in program.mappings}
+    for f in program.mappings:
+        ticks = [d for d in f.splits if d.role in ir.TIME]
+        if len(ticks) != 1 or ticks[0].shift or any(d.role == ir.LOCAL for d in f.splits):
             continue
         op = case.g.op_by_name(f.op)
         if f.kernel != "own" or op.kind != "einsum":
@@ -420,13 +420,13 @@ def _coarser(case, mesh, program):
             patch = {}
             for name in sorted(names):
                 f = families[name]
-                digits = tuple(replace(d, n=n) if d == digit else d for d in f.digits if d != digit or n != 1)
-                trial = replace(f, digits=digits)
+                digits = tuple(replace(d, n=n) if d == digit else d for d in f.splits if d != digit or n != 1)
+                trial = replace(f, splits=digits)
                 if not space.contains(case, mesh, trial):
                     break
                 patch[name] = trial
             else:
-                yield replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+                yield replace(program, mappings=tuple(patch.get(f.op, f) for f in program.mappings))
 
 
 def _bins(run):
@@ -494,8 +494,8 @@ def _sums(space, program):
     from autokernel.compiler.check import _sum_chain
 
     cg, g = space.cg, space.case.g
-    families = {f.op: f for f in program.families}
-    choice = {**space.case.choice, **dict(program.choice)}
+    families = {f.op: f for f in program.mappings}
+    choice = {**space.case.choice, **dict(program.graph_selection)}
     distributed = remote(range(prod(n for _, n in space.mesh)))
     patches = defaultdict(dict)
     for group in cg.macros:
@@ -511,7 +511,7 @@ def _sums(space, program):
         fused = {families[x].kernel for x in group.ops if families[x].kernel.startswith("group:")}
         if any(f.kernel in fused and f.op not in group.ops for f in families.values()):
             continue
-        if any(not is_spatial(d) for name in group.ops for d in families[name].digits):
+        if any(not is_spatial(d) for name in group.ops for d in families[name].splits):
             continue
         incoming = dict.fromkeys(_spatial(families[choice[t]]) for t in group.inputs if choice.get(t) in families)
         if not distributed and len(incoming) != 1:
@@ -519,18 +519,18 @@ def _sums(space, program):
         for digits in incoming:
             if not any(d.axis in op.contract_axes for d in digits):
                 continue
-            update = {name: replace(families[name], digits=coarsen.member_digits(g, digits, name))
+            update = {name: replace(families[name], splits=coarsen.member_digits(g, digits, name))
                       for name in group.ops}
             # Preserve the original cohort for agreeing inputs. A different
             # layout must never overwrite a second proposal for the same group.
             if any(families[name] != f for name, f in update.items()):
                 patches[None if len(incoming) == 1 else digits][group.name] = update
-            if distributed and all(update[name].digits == digits for name in group.ops):
+            if distributed and all(update[name].splits == digits for name in group.ops):
                 alternate = dict(update)
-                alternate[op.name] = replace(update[op.name], merge="replicated")
+                alternate[op.name] = replace(update[op.name], reduction="replicated")
                 if alternate != update:
                     patches[digits, "replicated"][group.name] = alternate
     for cohort in patches.values():
         for groups in _subsets(cohort):
             edits = {op: f for k in groups for op, f in cohort[k].items()}
-            yield replace(program, families=tuple(edits.get(f.op, f) for f in program.families))
+            yield replace(program, mappings=tuple(edits.get(f.op, f) for f in program.mappings))

@@ -58,23 +58,23 @@ def expand(g, op, mesh, sk):
     space.cores for one skeleton, split out so that skeletons run in parallel)"""
     import itertools
     from autokernel.mesh.ir import Illegal
-    from proto.ir_study.ir_c.ir import LOCAL, Digit, Family, check_family
+    from proto.ir_study.ir_c.ir import LOCAL, AxisSplit, OpMapping, check_family
     from proto.ir_study.ir_c.space import LOCALS
     dims = dict(mesh)
     axes = list(dict.fromkeys(d.axis for d in sk))
     per_axis = [[(e, z) for e in (None, *LOCALS) for z in ((False, True) if g.axes[a].has("causal") else (False,))]
                 for a in axes]
     for choice in itertools.product(*per_axis):
-        loc = tuple(Digit(a, e, LOCAL) for a, (e, _) in zip(axes, choice) if e)
-        digits = loc + tuple(Digit(d.axis, d.n, d.role, tuple(j + len(loc) for j in d.shift)) for d in sk)
+        loc = tuple(AxisSplit(a, e, LOCAL) for a, (e, _) in zip(axes, choice) if e)
+        digits = loc + tuple(AxisSplit(d.axis, d.n, d.role, tuple(j + len(loc) for j in d.shift)) for d in sk)
         zig = {a for a, (_, z) in zip(axes, choice) if z}
         first = {}
         for i, d in enumerate(digits):
             first.setdefault(d.axis, i)
-        digits = tuple(Digit(d.axis, d.n, d.role, d.shift, zigzag=d.axis in zig and first[d.axis] == i)
+        digits = tuple(AxisSplit(d.axis, d.n, d.role, d.shift, zigzag=d.axis in zig and first[d.axis] == i)
                        for i, d in enumerate(digits))
         try:
-            check_family(g, dims, Family(op.name, digits))
+            check_family(g, dims, OpMapping(op.name, digits))
         except Illegal:
             continue
         yield digits
@@ -88,7 +88,7 @@ def work(args):
     from autokernel.mesh.ir import Mesh
     from autokernel.runtime.dispatch import dispatch
     from proto.ir_study.common.cases import case
-    from proto.ir_study.ir_c.ir import Family, instantiate
+    from proto.ir_study.ir_c.ir import OpMapping, instantiate
     if case_name not in _CTX:
         _CTX[case_name] = case(case_name, "full")
     cs = _CTX[case_name]
@@ -100,7 +100,7 @@ def work(args):
     for sk in sks:
         for digits in expand(g, op, mesh, sk):
             n += 1
-            for _, per in instantiate(g, m, Family(op_name, digits)):
+            for _, per in instantiate(g, m, OpMapping(op_name, digits)):
                 for _, reg in per.values():
                     if reg is not None and reg not in regions:
                         regions.add(reg)

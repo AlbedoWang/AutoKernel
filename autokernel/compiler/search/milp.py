@@ -95,7 +95,7 @@ from gurobipy import GRB
 
 from autokernel.mesh.ir import Mesh
 from autokernel.compiler.topology import remote
-from autokernel.compiler.ir.block import Program
+from autokernel.compiler.ir.block import BlockProgram
 from autokernel.compiler.search.price import CONTRACT, Space
 
 US = 1e6                        # every time in microseconds: seconds sit at Gurobi's 1e-6 feasibility tolerance
@@ -606,7 +606,7 @@ def assemble(S, x, fused, mat, z):
     choice = {c: p for c, ps in cs.alternatives.items() for p in ps if p in used and cs.choice.get(c) != p}
     choice.update((c, w) for c, w in S.residents.items() if mat.get(w, 0) > 0.5)
     params = [(w, S.placements[w][k]) for w, k in z.items() if S.placements[w][k] is not None]
-    return Program(tuple(fams), tuple(params), choice=tuple(sorted(choice.items())))
+    return BlockProgram(tuple(fams), tuple(params), graph_selection=tuple(sorted(choice.items())))
 
 
 def ancestors(S):
@@ -698,11 +698,11 @@ def fuse(case, mesh, prog, m, tab, blocks=None):
     edge stays fused while every edge on every other directed path between its ends does (the convexity rows), to the
     fixpoint (the largest set those rows allow); -> (program, fused edges)"""
     from autokernel.compiler.search.space import param_options
-    starts = dict(prog.params)
+    starts = dict(prog.parameter_placement)
     placements = {w: [starts.get(w)] for w in case.params}
     for w in set(case.paired.values()) - starts.keys():
         placements[w] = param_options(case.g, w, mesh)
-    S = Space(case, mesh, {f.op: [replace(f, kernel="own")] for f in prog.families},
+    S = Space(case, mesh, {f.op: [replace(f, kernel="own")] for f in prog.mappings},
               placements, m, tab, blocks)
     out, keep = op_graph(S), set(candidates(S))
     paths = {e: [q for q in _paths(out, e[1], e[2]) if q != [e]] for e in keep}
@@ -711,7 +711,7 @@ def fuse(case, mesh, prog, m, tab, blocks=None):
         if not drop:
             break
         keep -= drop
-    return replace(prog, families=tuple(grouped(prog.families, keep))), keep
+    return replace(prog, mappings=tuple(grouped(prog.mappings, keep))), keep
 
 
 def _paths(out, a, b, memo=None):

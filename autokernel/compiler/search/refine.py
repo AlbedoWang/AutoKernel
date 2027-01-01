@@ -28,12 +28,12 @@ from autokernel.compiler.search.spatial_milp import _static_spmd, US, MacroView,
 
 def _replicas(space, program):
     if not remote(range(math.prod(n for _, n in space.mesh))):
-        options = {w for w, ds in program.params if ds and len(space.case.g.tensors[w].axes) == 1}
+        options = {w for w, ds in program.parameter_placement if ds and len(space.case.g.tensors[w].axes) == 1}
         for change in _subsets(options):
-            yield replace(program, params=tuple((w, () if w in change else ds) for w, ds in program.params))
+            yield replace(program, parameter_placement=tuple((w, () if w in change else ds) for w, ds in program.parameter_placement))
         return
     options = {}
-    for w, current in program.params:
+    for w, current in program.parameter_placement:
         if len(space.case.g.tensors[w].axes) != 1:
             continue
         for digits in space.placements[w]:
@@ -41,7 +41,7 @@ def _replicas(space, program):
                 options.setdefault(tuple(d.role for d in digits), {})[w] = digits
     for layout in options.values():
         for change in _subsets(layout):
-            yield replace(program, params=tuple((w, layout[w] if w in change else ds) for w, ds in program.params))
+            yield replace(program, parameter_placement=tuple((w, layout[w] if w in change else ds) for w, ds in program.parameter_placement))
 
 
 def _trial(space, parent, program, proposed, layers, boundary):
@@ -109,9 +109,9 @@ def _order(run, parent, program, proposed, layers, boundary):
         best = value, [n.order for n in nodes]
     if parent is not None:
         changed = set()
-        for x, y in zip(program.families, proposed.families, strict=True):
-            if x.digits != y.digits:
-                changed.update(d.axis for d in set(x.digits) ^ set(y.digits))
+        for x, y in zip(program.mappings, proposed.mappings, strict=True):
+            if x.splits != y.splits:
+                changed.update(d.axis for d in set(x.splits) ^ set(y.splits))
         _lift(parent, run, changed, boundary)
         for node, prior in zip(nodes, run.nodes, strict=True):
             node.order = prior.order
@@ -152,7 +152,7 @@ def _copy_space(space):
     """A smaller spatial relaxation without collective binaries or duplicated sum sites.
     Every layout it proposes still competes under all transfer policies during stack replay."""
     projected = copy(space)
-    projected.options = {m: [x for x in opts if x.merge != "replicated"] for m, opts in space.options.items()}
+    projected.options = {m: [x for x in opts if x.reduction != "replicated"] for m, opts in space.options.items()}
     projected.prod, projected.need = projected._classes()
     projected.pairs = {key: replace(pair, nccl=None) for key, pair in space.pairs.items()
                        if key[1] in projected.prod[key[0]]}
@@ -180,7 +180,7 @@ def _distributed_starts(space):
             if not any(space.g.op_by_name(n).kind in CONTRACTING for n in macro.ops):
                 continue
             choices = view.options[macro.name]
-            split = [required.issubset(d.role for d in opt.digits) for opt in choices]
+            split = [required.issubset(d.role for d in opt.splits) for opt in choices]
             if any(split):
                 for r, used in enumerate(split):
                     if not used:
@@ -209,7 +209,7 @@ def _locality_starts(space, aligned_starts):
         for axis in sorted(set(macro.axes) - boundary):
             key = {(split, outer, hosts), (axis, inner, local)}
             opts = [o for o in space.options[macro.name]
-                    if {(d.axis, d.role, d.n) for d in o.digits} == key]
+                    if {(d.axis, d.role, d.n) for d in o.splits} == key]
             if opts:
                 clusters.setdefault(axis, {})[macro.name] = opts
     def projected(choices):
@@ -228,8 +228,8 @@ def _locality_starts(space, aligned_starts):
         if not (params.intersection(macro.inputs) or grads.intersection(macro.outputs)):
             continue
         opts = [o for o in space.options[macro.name]
-                if tuple((d.role, d.n) for d in o.digits) == space.mesh
-                and all(d.axis == split and not d.zigzag for d in o.digits)]
+                if tuple((d.role, d.n) for d in o.splits) == space.mesh
+                and all(d.axis == split and not d.zigzag for d in o.splits)]
         if opts:
             aligned[macro.name] = opts
     if aligned:
@@ -249,10 +249,10 @@ def _locality_starts(space, aligned_starts):
         for name in (*dx, *adds):
             macro = space.cg.op_to_macro[name]
             axes = space.g.op_by_name(name).contract_axes if name in dx else (split,)
-            opts = [o for o in space.options[macro] if o.merge != "replicated"
-                    and len(o.digits) == 2 and not any(d.zigzag for d in o.digits)
-                    and o.digits[0].axis == split and o.digits[0].role == outer
-                    and o.digits[1].axis in axes and o.digits[1].role == inner]
+            opts = [o for o in space.options[macro] if o.reduction != "replicated"
+                    and len(o.splits) == 2 and not any(d.zigzag for d in o.splits)
+                    and o.splits[0].axis == split and o.splits[0].role == outer
+                    and o.splits[1].axis in axes and o.splits[1].role == inner]
             if not opts:
                 break
             patch[macro] = opts
@@ -307,12 +307,12 @@ def _recombined_starts(space, lambdas, limit):
     for pool in (seeds, aligned):
         before = sum(map(len, observed.values()))
         for program, _ in pool:
-            for family in macro_program(space.cg, program).families:
-                observed.setdefault(family.op, set()).add(family.digits)
+            for family in macro_program(space.cg, program).mappings:
+                observed.setdefault(family.op, set()).add(family.splits)
         if sum(map(len, observed.values())) == before:
             continue
         restricted = copy(space)
-        restricted.options = {op: [o for o in opts if op not in observed or o.digits in observed[op]]
+        restricted.options = {op: [o for o in opts if op not in observed or o.splits in observed[op]]
                               for op, opts in space.options.items()}
         restricted.prod, restricted.need = restricted._classes()
         restricted.pairs = {(t, i, j): p for (t, i, j), p in space.pairs.items()
@@ -326,8 +326,8 @@ def _recombined_starts(space, lambdas, limit):
 
 def _partitioned(g, program):
     """Whether every contraction divides its work over the whole mesh."""
-    return all(math.prod(d.n for d in f.digits if is_spatial(d)) == g.mesh.world
-               for f in program.families if g.op_by_name(f.op).kind in CONTRACTING)
+    return all(math.prod(d.n for d in f.splits if is_spatial(d)) == g.mesh.world
+               for f in program.mappings if g.op_by_name(f.op).kind in CONTRACTING)
 
 
 def _shortlist(space, layers, boundary, width):
@@ -361,7 +361,7 @@ def _shortlist(space, layers, boundary, width):
     def consider(trials):
         for proposal, result in trials:
             if result is not None:
-                tiles = [(f.op, d.axis, d.n, d.shift) for f in proposal.families for _, d in timed(f.digits)]
+                tiles = [(f.op, d.axis, d.n, d.shift) for f in proposal.mappings for _, d in timed(f.splits)]
                 print("priced", result[0], result[2], len(tiles), tiles, flush=True)
                 initial[proposal] = result[2]
                 group = (_partitioned(space.g, proposal), _shared_scatters(result[1])) if distributed else False
@@ -390,7 +390,7 @@ def _shortlist(space, layers, boundary, width):
         pending = {}
         for index, (program, placement) in enumerate(starts):
             params = tuple((w, space.placements[w][k]) for w, k in placement.items())
-            seed = replace(program, params=params)
+            seed = replace(program, parameter_placement=params)
             print("seed", index, "duplicate", seed in seen or seed in pending, flush=True)
             if seed not in seen and seed not in pending:
                 pending[seed] = None

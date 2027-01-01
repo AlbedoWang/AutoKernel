@@ -23,7 +23,7 @@ from autokernel.compiler.ir.tasks import leaves
 from autokernel.compiler.ir.tasks import Compute
 from autokernel.compiler.ir.signature import _op_structure
 from autokernel.compiler.topology import remote
-from autokernel.compiler.ir.block import (LOCAL, MERGES, TIME, Digit, Family, Program, check_family, instantiate, reads,
+from autokernel.compiler.ir.block import (LOCAL, MERGES, TIME, AxisSplit, OpMapping, BlockProgram, check_family, instantiate, reads,
                                     timed, whole_axes)
 
 SPLITS = (2, 4)
@@ -98,7 +98,7 @@ def spatials(g, X, mesh, symmetric_dims=True):
     digits of an axis cut by several dims in `orders`"""
     top = {a: cap(g, a) for a in X}
     for combo in itertools.product(*(dim_options(X, n) for _, n in mesh)):
-        spatial = tuple(Digit(a, e, u) for (u, _), ch in zip(mesh, combo) for a, e in ch)
+        spatial = tuple(AxisSplit(a, e, u) for (u, _), ch in zip(mesh, combo) for a, e in ch)
         used = {a: 1 for a in X}
         for d in spatial:
             used[d.axis] *= d.n
@@ -115,15 +115,15 @@ def _rotations(g, op, mesh):
     for fixed in axes:
         if not inputs[fixed] or g.axes[fixed].size % world:
             continue
-        spatial = tuple(Digit(fixed, n, u) for u, n in mesh)
+        spatial = tuple(AxisSplit(fixed, n, u) for u, n in mesh)
         for axis, n, shift in time_options(axes, spatial):
             if not shift or n != world or g.axes[axis].size != g.axes[fixed].size:
                 continue
             if not inputs[axis] or inputs[axis] & inputs[fixed] or not {fixed, axis}.intersection(op.contract_axes):
                 continue
-            digits = spatial + (Digit(axis, n, TIME[0], shift),)
+            digits = spatial + (AxisSplit(axis, n, TIME[0], shift),)
             try:
-                check_family(g, dict(mesh), Family(op.name, digits))
+                check_family(g, dict(mesh), OpMapping(op.name, digits))
             except Illegal:
                 continue
             yield digits
@@ -150,7 +150,7 @@ def skeletons(g, op, mesh, sums=False, symmetric_dims=True):
                     u2[a] *= n
                 if any(top[a] % u2[a] for a in X):
                     continue
-                yield spatial + tuple(Digit(a, n, TIME[i], shift=q) for i, (a, n, q) in enumerate(ts))
+                yield spatial + tuple(AxisSplit(a, n, TIME[i], shift=q) for i, (a, n, q) in enumerate(ts))
 
 
 def live_outputs(case, op):
@@ -204,7 +204,7 @@ def op_entry(g, mesh, fam):
     query and the queries before its first key -- and the tasks the mask removes change bindings and shifts)"""
     op = g.op_by_name(fam.op)
     if not op.spec.get("causal"):
-        return op_signature(mesh, fam.digits)
+        return op_signature(mesh, fam.splits)
     m = Mesh(tuple(mesh))
     tasks = [Compute(dev, fam.op, reg, k, "") for k, (_, per) in enumerate(instantiate(g, m, fam))
              for dev, (_, reg) in per.items() if reg is not None]
@@ -234,20 +234,20 @@ def contains(case, mesh, fam):
     op = g.op_by_name(fam.op)
     check_family(g, dict(mesh), fam)
     first = {}
-    for i, d in enumerate(fam.digits):
+    for i, d in enumerate(fam.splits):
         first.setdefault(d.axis, i)
-    loc = [i for i, d in enumerate(fam.digits) if d.role == LOCAL]
-    if any(fam.digits[i].n not in LOCALS or first[fam.digits[i].axis] != i for i in loc):
+    loc = [i for i, d in enumerate(fam.splits) if d.role == LOCAL]
+    if any(fam.splits[i].n not in LOCALS or first[fam.splits[i].axis] != i for i in loc):
         return False
-    keep = [i for i in range(len(fam.digits)) if i not in loc]
-    sk = tuple(Digit(d.axis, d.n, d.role, tuple(keep.index(j) for j in d.shift)) for d in (fam.digits[i] for i in keep))
+    keep = [i for i in range(len(fam.splits)) if i not in loc]
+    sk = tuple(AxisSplit(d.axis, d.n, d.role, tuple(keep.index(j) for j in d.shift)) for d in (fam.splits[i] for i in keep))
     key = (case.model, case.size, fam.op, tuple(mesh))      # op names repeat across the traced models
     if key not in _SKELETONS:
         _SKELETONS[key] = {canon(x) for x in skeletons(g, op, mesh)}
     if canon(sk) not in _SKELETONS[key]:
         return False
-    return any(canon(f.digits) == canon(fam.digits) and (f.merge, f.kernel, dict(f.routes)) ==
-               (fam.merge, fam.kernel, dict(fam.routes)) for f in family_options(case, op, fam.digits))
+    return any(canon(f.splits) == canon(fam.splits) and (f.reduction, f.kernel, dict(f.routing)) ==
+               (fam.reduction, fam.kernel, dict(fam.routing)) for f in family_options(case, op, fam.splits))
 
 
 # ----------------------------------------------------------------------------------------------- closed forms
@@ -294,30 +294,30 @@ def cores(g, op, mesh):
         per_axis = [[(e, z) for e in (None, *LOCALS) for z in ((False, True) if g.axes[a].has("causal") else (False,))]
                     for a in axes]
         for choice in itertools.product(*per_axis):
-            loc = tuple(Digit(a, e, LOCAL) for a, (e, _) in zip(axes, choice) if e)
-            digits = loc + tuple(Digit(d.axis, d.n, d.role, tuple(j + len(loc) for j in d.shift)) for d in sk)
+            loc = tuple(AxisSplit(a, e, LOCAL) for a, (e, _) in zip(axes, choice) if e)
+            digits = loc + tuple(AxisSplit(d.axis, d.n, d.role, tuple(j + len(loc) for j in d.shift)) for d in sk)
             zig = {a for a, (_, z) in zip(axes, choice) if z}
             first = {}
             for i, d in enumerate(digits):
                 first.setdefault(d.axis, i)
-            digits = tuple(Digit(d.axis, d.n, d.role, d.shift, zigzag=d.axis in zig and first[d.axis] == i)
+            digits = tuple(AxisSplit(d.axis, d.n, d.role, d.shift, zigzag=d.axis in zig and first[d.axis] == i)
                            for i, d in enumerate(digits))
             try:
-                check_family(g, dims, Family(op.name, digits))
+                check_family(g, dims, OpMapping(op.name, digits))
             except Illegal:
                 continue
             yield digits
 
 
 def family_options(case, op, digits):
-    """every Family over one digit tuple: merge rules x kernels x routes"""
+    """every OpMapping over one digit tuple: merge rules x kernels x routes"""
     g = case.g
     merges = MERGES if partial(case, op, digits) else ("consumer",)
     kernels = ("own", "carry") if timed(digits) else ("own",)
     ins = list(dict.fromkeys(op.inputs))
     for m, k in itertools.product(merges, kernels):
         for rs in itertools.product(*(route_options(g, op, digits, t) for t in ins)):
-            yield Family(op.name, digits, m, k, tuple((t, r) for t, r in zip(ins, rs) if r != "stream"))
+            yield OpMapping(op.name, digits, m, k, tuple((t, r) for t, r in zip(ins, rs) if r != "stream"))
 
 
 def param_options(g, w, mesh):
@@ -326,7 +326,7 @@ def param_options(g, w, mesh):
     X = [a for a in leaves(g, w) if not g.axes[a].has("inner")]
     out = []
     for combo in itertools.product(*([(a,) for a in X] for _ in mesh)):
-        digits = tuple(Digit(a, n, u) for (u, n), ch in zip(mesh, combo) for a in ch)
+        digits = tuple(AxisSplit(a, n, u) for (u, n), ch in zip(mesh, combo) for a in ch)
         if all(g.axes[a].size % math.prod(d.n for d in digits if d.axis == a) == 0 for a in X):
             # The two mixed-radix orders give different peers contiguous subtiles.
             out.extend(orders(digits, symmetric_dims=False) if multi_host else (digits,))
@@ -336,7 +336,7 @@ def param_options(g, w, mesh):
                 for dims in itertools.combinations(mesh, k):
                     extent = math.prod(n for _, n in dims)
                     if extent > 1:
-                        out.extend(tuple(Digit(a, n, u) for u, n in dims)
+                        out.extend(tuple(AxisSplit(a, n, u) for u, n in dims)
                                    for a in X if g.axes[a].size % extent == 0)
         else:
             out.append(())
@@ -349,14 +349,14 @@ def sample_family(case, op, mesh, rng):
     X = splittable(g, op)
     while True:
         combo = [rng.choice(dim_options(X, n)) for _, n in mesh]
-        spatial = tuple(Digit(a, e, u) for (u, _), ch in zip(mesh, combo) for a, e in ch)
+        spatial = tuple(AxisSplit(a, e, u) for (u, _), ch in zip(mesh, combo) for a, e in ch)
         opts = time_options(X, spatial)
         ts = [rng.choice(opts) for _ in range(rng.randrange(MAX_TIME + 1))]
-        digits = spatial + tuple(Digit(a, n, TIME[i], shift=q) for i, (a, n, q) in enumerate(ts))
+        digits = spatial + tuple(AxisSplit(a, n, TIME[i], shift=q) for i, (a, n, q) in enumerate(ts))
         if rng.random() < 0.3 and digits:
             a = rng.choice([d.axis for d in digits])
-            loc = Digit(a, rng.choice(LOCALS), LOCAL)
-            digits = (loc,) + tuple(Digit(d.axis, d.n, d.role, tuple(j + 1 for j in d.shift)) for d in digits)
+            loc = AxisSplit(a, rng.choice(LOCALS), LOCAL)
+            digits = (loc,) + tuple(AxisSplit(d.axis, d.n, d.role, tuple(j + 1 for j in d.shift)) for d in digits)
         fams = list(family_options(case, op, digits))
         fam = rng.choice(fams)
         try:
@@ -368,4 +368,4 @@ def sample_family(case, op, mesh, rng):
 
 def sample_program(case, mesh, rng, order):
     """a random program over the computed ops `order` (G' = case.choice), every weight where it is read"""
-    return Program(tuple(sample_family(case, case.g.op_by_name(op), mesh, rng) for op in order))
+    return BlockProgram(tuple(sample_family(case, case.g.op_by_name(op), mesh, rng) for op in order))

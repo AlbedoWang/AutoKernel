@@ -1,4 +1,4 @@
-"""S1 of the Block IR search plan: the full-size plan pricer.  price(case, plan, m, tab) -> Report prices a common.plan.Plan
+"""S1 of the Block IR search plan: the full-size plan pricer.  price(case, plan, m, tab) -> Report prices a common.plan.TaskGraph
 lowered on the full-size case, on the machine (m, tab) = autokernel.price.machine.load(name).  Every price is IR-0's
 price of the same library work (library tables and models only; nothing of ours is timed or fitted).  Model values,
 for ranking plans.
@@ -71,7 +71,7 @@ Timeline
   when the next starts): time a move (CE copy or NCCL collective) ran -> wait_comm, time another device's launch ran
   -> wait_devices.
 Bookkeeping (ir/tasks.py V3): a piece lives from its creation to its last read, inputs and output values throughout
-(a piece a Merge folds in part stays whole until its last read); weight bytes = Plan.inputs of the parameters.
+(a piece a Merge folds in part stays whole until its last read); weight bytes = TaskGraph.inputs of the parameters.
 """
 from __future__ import annotations
 

@@ -1,17 +1,14 @@
-"""Block IR describes the placement and traversal of operator blocks.
+"""Block IR maps operator iterations to device coordinates and local traversal slots.
 
-A Program gives every computed op a task Family, where every weight starts, G' and fences.  A Family cuts the op's
-iteration domain into blocks with digits -- splits of one axis, outer to inner in listed order -- and maps each block to
-(device, time) by the digits' roles:
-  a mesh dim   the digit's value is (part of) the device's coordinate on that dim: digits sharing a dim form it in mixed
-               radix (listed order); a dim without digits replicates the family along it
-  "t0" / "t1"  a time level (t0 outer): a device runs the family's blocks in slot order; a shifted time digit visits value
-               (sigma - tau) mod n at slot tau, sigma the mixed-radix value of the spatial digits it names (rotation)
-  "-"          local: the task covers every value (strided / cyclic blocks when outer to other digits of the axis)
-An axis's leading run of spatial digits is one block index (mixed radix) distributed by block or zigzag; every later
-digit cuts each interval of the block so far into n chunks.  A causal op's task computes only what its mask keeps (its
-key range clipped to the visible intervals); a task the mask removes entirely does not exist.  Edges, communication, merges
-and steps are not written: lower.py derives them from the families, the consumers' routes and the merge rules.
+Each axis split supplies a mixed-radix digit, outermost first. Spatial splits on a mesh
+dimension form a device coordinate. An unused dimension replicates the operator.
+Time splits t0 and t1 order the blocks on each device. A rotated split visits
+(sigma - tau) mod n at slot tau, where sigma comes from the spatial splits in shift.
+A local split covers every value and can express strided blocks.
+
+Leading spatial splits partition a range in block or zigzag order. Later splits
+subdivide each interval. Causal masks clip the result and can remove a block.
+Lowering derives transfers, partial merges and dependencies from these mappings.
 """
 from __future__ import annotations
 
@@ -19,6 +16,7 @@ import itertools
 import math
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from autokernel.mesh.ir import Illegal
 from autokernel.compiler.ir.geometry import block, chunk_of, cut_ivs, ivs, make_box, merge_ivs, visible_keys
@@ -31,32 +29,44 @@ MERGES = ("consumer", "chain", "replicated")
 
 
 @dataclass(frozen=True)
-class Digit:
+class AxisSplit:
+    """A factor of an iteration axis mapped to a mesh axis, traversal level or local extent."""
+
     axis: str
     n: int
-    role: str                   # a mesh dim | "t0" | "t1" | "-"
-    shift: tuple = ()           # a time digit: indices (into Family.digits) of the spatial digits it is shifted by
-    zigzag: bool = False        # on the axis's first digit: the leading block index distributed zigzag
+    role: str
+    shift: tuple[int, ...] = ()    # spatial split indices rotating this time split
+    zigzag: bool = False
+
+
+Routing = tuple[tuple[str, str], ...]
+Reduction = Literal["consumer", "chain", "replicated"]
+ParameterPlacement = tuple[tuple[str, tuple[AxisSplit, ...]], ...]
+GraphSelection = tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
-class Family:
+class OpMapping:
+    """Placement, traversal and partial-result handling for one operator."""
+
     op: str
-    digits: tuple = ()
-    merge: str = "consumer"     # partial outputs: folded at the consumers' devices | passed along contributions in time
-    kernel: str = "own"         # "own": a launch per task | "carry": one per device for all slots | "group:<name>"
-    routes: tuple = ()          # ((input class, route), ...); unlisted inputs: "stream"
+    splits: tuple[AxisSplit, ...] = ()
+    reduction: Reduction = "consumer"
+    kernel: str = "own"
+    routing: Routing = ()
 
     def route(self, t):
-        return dict(self.routes).get(t, "stream")
+        return dict(self.routing).get(t, "stream")
 
 
 @dataclass(frozen=True)
-class Program:
-    families: tuple
-    params: tuple = ()          # ((param, digits), ...): where a weight starts (spatial digits); unlisted: where it is read
-    choice: tuple = ()          # ((class, op or resident parameter), ...): G' over case.choice
-    fences: tuple = ()          # ops whose family starts after every task emitted before it
+class BlockProgram:
+    """Ordered operator mappings, initial weight shards and e-graph choices."""
+
+    mappings: tuple[OpMapping, ...]
+    parameter_placement: ParameterPlacement = ()
+    graph_selection: GraphSelection = ()
+    fences: tuple[str, ...] = ()
 
 
 def is_spatial(d):
@@ -78,8 +88,8 @@ def relay_digit(g, fam, t):
     """(index, digit) of the shifted time digit over an axis of input t that a relay route of t follows: exactly one,
     and none of its shift digits on t's axes (the successor then needs exactly the block forwarded to it)"""
     axes = reads(g, g.op_by_name(fam.op), t)
-    hit = [(i, d) for i, d in timed(fam.digits) if d.shift and d.axis in axes]
-    if len(hit) != 1 or any(fam.digits[j].axis in axes for j in hit[0][1].shift):
+    hit = [(i, d) for i, d in timed(fam.splits) if d.shift and d.axis in axes]
+    if len(hit) != 1 or any(fam.splits[j].axis in axes for j in hit[0][1].shift):
         raise Illegal(f"C7 relay {t} -> {fam.op}: needs one shifted time digit over {t}'s axes, shifted by digits off "
                       f"them; has {hit}")
     return hit[0]
@@ -108,9 +118,9 @@ def _square_rotation(g, op, digits):
 def check_family(g, dims, fam):
     """the family's local rules C1-C7; raises Illegal naming the rule"""
     op = g.op_by_name(fam.op)
-    whole = set() if _square_rotation(g, op, fam.digits) else whole_axes(op)
+    whole = set() if _square_rotation(g, op, fam.splits) else whole_axes(op)
     per_axis = defaultdict(list)
-    for i, d in enumerate(fam.digits):
+    for i, d in enumerate(fam.splits):
         if d.axis not in op.iter_axes or g.axes[d.axis].has("inner") or d.axis in whole:
             raise Illegal(f"C1 {fam.op}: {d.axis} is not a non-inner iteration axis its leaf may split")
         if not (d.role in dims or d.role in TIME or d.role == LOCAL) or d.n < 2:
@@ -124,21 +134,21 @@ def check_family(g, dims, fam):
         if ds[-1].role == LOCAL:
             raise Illegal(f"C6 {fam.op}: a local digit is the last of {a}")
     for u, n in dims.items():
-        ext = [d.n for d in fam.digits if d.role == u]
+        ext = [d.n for d in fam.splits if d.role == u]
         if ext and math.prod(ext) != n:
             raise Illegal(f"C3 {fam.op}: digits on dim {u} make {math.prod(ext)}, not {n}")
-    levels = [d.role for _, d in timed(fam.digits)]
+    levels = [d.role for _, d in timed(fam.splits)]
     if levels != list(TIME[:len(levels)]):
         raise Illegal(f"C4 {fam.op}: time levels {levels}")
-    for _, d in timed(fam.digits):
-        ref = [fam.digits[j] for j in d.shift]
+    for _, d in timed(fam.splits):
+        ref = [fam.splits[j] for j in d.shift]
         if d.shift and (not all(is_spatial(r) and r.axis != d.axis for r in ref) or math.prod(r.n for r in ref) != d.n):
             raise Illegal(f"C5 {fam.op}: {d} shifted by {ref}")
-    if fam.merge not in MERGES or not (fam.kernel in ("own", "carry") or fam.kernel.startswith("group:")):
-        raise Illegal(f"C7 {fam.op}: merge {fam.merge} / kernel {fam.kernel}")
+    if fam.reduction not in MERGES or not (fam.kernel in ("own", "carry") or fam.kernel.startswith("group:")):
+        raise Illegal(f"C7 {fam.op}: merge {fam.reduction} / kernel {fam.kernel}")
     if fam.kernel == "carry" and not levels:
         raise Illegal(f"C7 {fam.op}: a carried kernel needs a time digit")
-    for t, r in fam.routes:
+    for t, r in fam.routing:
         if r not in ROUTES or t not in op.inputs:
             raise Illegal(f"C7 {fam.op}: route {t} {r}")
         if r == "relay":
@@ -205,10 +215,10 @@ def instantiate(g, mesh, fam):
     """[(tau, {dev: (block, computed region or None)})] in slot order: every device runs one block per slot"""
     op = g.op_by_name(fam.op)
     out = []
-    for tau in itertools.product(*(range(d.n) for _, d in timed(fam.digits))):
+    for tau in itertools.product(*(range(d.n) for _, d in timed(fam.splits))):
         per = {}
         for dev in range(mesh.world):
-            nominal = make_box(g, blocks(g, fam.digits, values(mesh, fam.digits, dev, tau)))
+            nominal = make_box(g, blocks(g, fam.splits, values(mesh, fam.splits, dev, tau)))
             per[dev] = (nominal, clip(g, op, nominal))
         out.append((tau, per))
     return out
@@ -242,7 +252,7 @@ def translate(prog, src, dst):
         name.update(zip(a.inputs, b.inputs))
         name.update((src.class_of[u], dst.class_of[v]) for u, v in zip(a.outputs, b.outputs))
     name.update((w, dst.g.extraction.residents[name[c]]) for c, w in src.g.extraction.residents.items() if c in name)
-    fams = tuple(replace(f, op=name[f.op], routes=tuple((name[t], r) for t, r in f.routes)) for f in prog.families)
-    return replace(prog, families=fams, params=tuple((name.get(w, w), d) for w, d in prog.params),
-                   choice=tuple((name[c], name.get(n, n)) for c, n in prog.choice),
+    fams = tuple(replace(f, op=name[f.op], routing=tuple((name[t], r) for t, r in f.routing)) for f in prog.mappings)
+    return replace(prog, mappings=fams, parameter_placement=tuple((name.get(w, w), d) for w, d in prog.parameter_placement),
+                   graph_selection=tuple((name[c], name.get(n, n)) for c, n in prog.graph_selection),
                    fences=tuple(name[op] for op in prog.fences))

@@ -2,24 +2,29 @@
 import json
 from dataclasses import asdict
 
-from autokernel.compiler.ir.block import Digit, Family, Program
-from autokernel.compiler.ir.tasks import Box, Compute, Merge, Move, Plan
+from autokernel.compiler.ir.block import AxisSplit, OpMapping, BlockProgram
+from autokernel.compiler.ir.tasks import Box, Compute, Merge, Move, TaskGraph
 
 
-def program_json(prog):
-    return dict(families=[asdict(f) for f in prog.families], params=[[w, [asdict(d) for d in ds]]
-                                                                      for w, ds in prog.params],
-                choice=list(prog.choice), fences=list(prog.fences))
+def program_json(prog: BlockProgram):
+    """Keep the existing on-disk keys and their order independent of the compiler's names."""
+    return dict(
+        families=[dict(op=m.op, digits=tuple(asdict(d) for d in m.splits), merge=m.reduction,
+                       kernel=m.kernel, routes=m.routing) for m in prog.mappings],
+        params=[[w, [asdict(d) for d in ds]] for w, ds in prog.parameter_placement],
+        choice=list(prog.graph_selection),
+        fences=list(prog.fences),
+    )
 
 
-def program_from_json(d):
-    """inverse of program_json"""
-    def digits(ds):
-        return tuple(Digit(x["axis"], x["n"], x["role"], tuple(x["shift"]), x["zigzag"]) for x in ds)
-    fams = tuple(Family(f["op"], digits(f["digits"]), f["merge"], f["kernel"], tuple(tuple(r) for r in f["routes"]))
-                 for f in d["families"])
-    return Program(fams, tuple((w, digits(ds)) for w, ds in d["params"]), tuple(tuple(c) for c in d["choice"]),
-                   tuple(d["fences"]))
+def program_from_json(d) -> BlockProgram:
+    def splits(items):
+        return tuple(AxisSplit(x["axis"], x["n"], x["role"], tuple(x["shift"]), x["zigzag"]) for x in items)
+
+    mappings = tuple(OpMapping(f["op"], splits(f["digits"]), f["merge"], f["kernel"],
+                               tuple(tuple(r) for r in f["routes"])) for f in d["families"])
+    return BlockProgram(mappings, tuple((w, splits(ds)) for w, ds in d["params"]),
+                        tuple(tuple(c) for c in d["choice"]), tuple(d["fences"]))
 
 
 def box_json(b):
@@ -67,7 +72,7 @@ def plan_json(plan):
 
 def plan_from(j):
     places = lambda d: {t: [(dev, box_from(b)) for dev, b in v] for t, v in d.items()}      # noqa: E731
-    return Plan(j["case"], tuple(tuple(x) for x in j["mesh"]), [task_from(t) for t in j["tasks"]],
+    return TaskGraph(j["case"], tuple(tuple(x) for x in j["mesh"]), [task_from(t) for t in j["tasks"]],
                 places(j["inputs"]), places(j["outputs"]), dict(j["choice"]), j["name"])
 
 
@@ -82,6 +87,6 @@ def report_json(r):
 
 
 def load(path):
-    """(Plan, the S1 report dict, the record) of a JSON this module wrote"""
+    """(TaskGraph, the S1 report dict, the record) of a JSON this module wrote"""
     d = json.load(open(path))
     return plan_from(d["plan"]), d["s1"], d

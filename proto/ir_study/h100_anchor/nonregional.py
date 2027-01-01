@@ -42,7 +42,7 @@ def work(args):
     t0 = time.time()
     from autokernel.mesh.ir import Mesh
     from proto.ir_study.common.cases import case
-    from proto.ir_study.ir_c.ir import Family, instantiate
+    from proto.ir_study.ir_c.ir import OpMapping, instantiate
     if case_name not in _CTX:
         _CTX[case_name] = case(case_name, "full")
     g = _CTX[case_name].g
@@ -52,7 +52,7 @@ def work(args):
     for sk in sks:
         for digits in expand(g, op, mesh, sk):
             n += 1
-            for _, per in instantiate(g, m, Family(op_name, digits)):
+            for _, per in instantiate(g, m, OpMapping(op_name, digits)):
                 for _, reg in per.values():
                     if reg is not None and reg not in regions:
                         regions.add(reg)

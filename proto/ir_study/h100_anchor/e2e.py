@@ -84,7 +84,7 @@ def _check(path, cs, mesh):
                 if isinstance(task, Move) and task.src // WORLD != task.dst // WORLD and node["kind"] != "nccl":
                     raise ValueError(f"cross-node move {j} requires NCCL")
     Replay(cs, plan)
-    print("selected", "choice", dict(program.choice), "time", [f.op for f in program.families if timed(f.digits)])
+    print("selected", "choice", dict(program.graph_selection), "time", [f.op for f in program.mappings if timed(f.splits)])
 
 
 def _search(out, name, mesh, layers=4):

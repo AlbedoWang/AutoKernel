@@ -17,7 +17,7 @@ from proto.ir_study.ir_c.lower import lower
 def _gradient_rotations(w, plan, fam, dims):
     for name, f in fam.items():
         op = w.g.op_by_name(name)
-        if op.kind != "attention_bwd" or not any(d.shift for d in f.digits):
+        if op.kind != "attention_bwd" or not any(d.shift for d in f.splits):
             continue
         sig = signature(w.case, plan)
         bind, loops = next((b, t) for n, b, t in sig.ops if n == name)
@@ -43,7 +43,7 @@ def _patterns(w, plan, program):
     tasks = [t for t in plan.tasks if t.step <= end]
     sig = signature(w.case, replace(plan, tasks=tasks))
     layout = {op: (bind, loops) for op, bind, loops in sig.ops}
-    fam = {f.op: f for f in program.families}
+    fam = {f.op: f for f in program.mappings}
     yield from _gradient_rotations(w, plan, fam, dims)
 
     def bound(op, axes):
@@ -74,7 +74,7 @@ def _patterns(w, plan, program):
         ("ring", roles.seq, roles.key, kv, "chain"),
         ("passq", roles.key, roles.seq, q, "consumer"),
     ):
-        if (bound(att, [fixed]) and (rotating, dims) in loops and fam[att].merge == merge
+        if (bound(att, [fixed]) and (rotating, dims) in loops and fam[att].reduction == merge
                 and all(fam[att].route(t) == "relay" for t in inputs) and moved(inputs, "rotation")
                 and any(isinstance(t, Merge) and t.tensor == out for t in tasks)
                 and (name != "passq" or moved([out], "partial-rotation"))):
@@ -93,7 +93,7 @@ def _patterns(w, plan, program):
         steps = {m.step for m in tasks if isinstance(m, Move) and m.tensor == t}
         return len(steps) > 1 and any({f"op:{n}", f"mv:{t}:{kind}"} <= group for group in sig.shared)
 
-    if any(w.gemm(n) and ir.timed(fam[n].digits) for n in roles.attn + roles.mlp):
+    if any(w.gemm(n) and ir.timed(fam[n].splits) for n in roles.attn + roles.mlp):
         yield "gemm_time"
     for block, ops in (("attn", roles.attn), ("mlp", roles.mlp)):
         projections = [n for n in ops if w.gemm(n)]
@@ -157,7 +157,7 @@ def _witness(space, pattern):
     with problem.m as model:
         for op, digits in required.items():
             macro = space.cg.op_to_macro[op]
-            options = [problem.x[macro, i] for i, opt in enumerate(view.options[macro]) if opt.digits == digits]
+            options = [problem.x[macro, i] for i, opt in enumerate(view.options[macro]) if opt.splits == digits]
             if not options:
                 print(pattern, "no matching spatial option", op)
                 return False
@@ -169,7 +169,7 @@ def _witness(space, pattern):
 
     _, program = skeleton_programs(view, result["sel"], result["mat"])
     params = tuple((w, space.placements[w][i]) for w, i in result["z"].items())
-    seed = replace(program, params=params)
+    seed = replace(program, parameter_placement=params)
     candidates = [seed, *_tiles(Moves(space.cg, mesh), seed)]
     for p in candidates:
         try:

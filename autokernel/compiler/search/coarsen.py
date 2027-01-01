@@ -8,7 +8,7 @@ class t, its producer p, a reader c -- by graph rules only (no op names, axis na
   (b) no external side leak: a class a member makes and a member reads is read by no op outside the group (a class
       no member reads, an exit, may fan out);
   (c) axis compatibility: every member's splittable non-inner iteration axes (space.splittable) less the group's
-      forbidden axes are one set A, so one Family over A copied to each member passes ir.check_family (an op whose
+      forbidden axes are one set A, so one OpMapping over A copied to each member passes ir.check_family (an op whose
       axes differ -- a slice / concat / reshape renaming or dropping axes -- stays out);
   (d) DAG convexity: no path member -> op outside -> ... -> member in the op graph (every producer -> every reader);
   (e) rowwise safety: the reduction axes (contract_axes) of a reducing non-contracting member are the group's
@@ -17,7 +17,7 @@ class t, its producer p, a reader c -- by graph rules only (no op names, axis na
 Edges are tried in case order of (reader, producer, class), in passes until none merges; a merge is kept when the
 merged group passes (a)-(e).
 
-unpack(cg, macro_prog): a macro program (Family.op = a MacroOp's name) to an op program -- a single-op MacroOp's Family
+unpack(cg, macro_prog): a macro program (OpMapping.op = a MacroOp's name) to an op program -- a single-op MacroOp's OpMapping
 passed through with kernel "own"; a multi-op MacroOp's digits handed to each member, filtered to its iteration axes,
 routes only on the member's external inputs, merge as the macro's, kernel "group:<macro>" -- for lower.py and S1
 unchanged.  macro_program(cg, prog) maps an op program to a macro program when it is representable (raises
@@ -34,7 +34,7 @@ from autokernel.mesh.ir import Mesh
 from autokernel.compiler.ir.geometry import covers, intersect, project
 from autokernel.compiler.cost import nbytes
 from autokernel.compiler.ir.signature import CONTRACTING
-from autokernel.compiler.ir.block import Digit, Family, Program, instantiate
+from autokernel.compiler.ir.block import AxisSplit, OpMapping, BlockProgram, instantiate
 from autokernel.compiler.lower import computed
 from autokernel.compiler.search.price import optional_ops
 from autokernel.compiler.search.space import splittable
@@ -223,37 +223,37 @@ def member_digits(g, digits, op):
         d = digits[i]
         if any(j not in new for j in d.shift):
             raise ValueError(f"{op}: digit {d} is shifted by digits off its axes")
-        out.append(Digit(d.axis, d.n, d.role, tuple(new[j] for j in d.shift), d.zigzag))
+        out.append(AxisSplit(d.axis, d.n, d.role, tuple(new[j] for j in d.shift), d.zigzag))
     return tuple(out)
 
 
 def member_family(cg, macro, fam):
-    """op -> the member Family of macro family `fam` (unpack's rule)"""
+    """op -> the member OpMapping of macro family `fam` (unpack's rule)"""
     g = cg.case.g
     if len(macro.ops) == 1:
         return {macro.ops[0]: replace(fam, op=macro.ops[0], kernel="own")}
     out = {}
     for op in macro.ops:
         ins = set(g.op_by_name(op).inputs) & set(macro.inputs)
-        out[op] = Family(op, member_digits(g, fam.digits, op), fam.merge, f"group:{macro.name}",
-                         tuple((t, r) for t, r in fam.routes if t in ins))
+        out[op] = OpMapping(op, member_digits(g, fam.splits, op), fam.reduction, f"group:{macro.name}",
+                         tuple((t, r) for t, r in fam.routing if t in ins))
     return out
 
 
 def unpack(cg, macro_prog):
     fams = []
-    for f in macro_prog.families:
+    for f in macro_prog.mappings:
         fams += member_family(cg, cg.macro_by_name[f.op], f).values()
     pos = {op: i for i, op in enumerate(cg.case.ops)}
     fams.sort(key=lambda f: pos[f.op])
     fences = tuple(cg.macro_by_name[x].ops[0] for x in macro_prog.fences)
-    return Program(tuple(fams), macro_prog.params, macro_prog.choice, fences)
+    return BlockProgram(tuple(fams), macro_prog.parameter_placement, macro_prog.graph_selection, fences)
 
 
 def macro_program(cg, prog):
     """the macro program of op program `prog` (its kernels ignored: unpack assigns them); NotRepresentable naming the
     rule when some MacroOp's members cannot share one macro family"""
-    fam = {f.op: f for f in prog.families}
+    fam = {f.op: f for f in prog.mappings}
     out = []
     for m in cg.macros:
         got = [op for op in m.ops if op in fam]
@@ -265,28 +265,28 @@ def macro_program(cg, prog):
         if len(m.ops) == 1:
             out.append(replace(rep, op=m.name, kernel="own"))
             continue
-        bad = [d for d in rep.digits if d.axis in m.forbidden_spatial_axes]
+        bad = [d for d in rep.splits if d.axis in m.forbidden_spatial_axes]
         if bad:
             raise NotRepresentable(f"(e) {m.name}: {m.rep_op} splits the forbidden axes {bad}")
         routes = {}
         for op in m.ops:
-            for t, r in fam[op].routes:
+            for t, r in fam[op].routing:
                 if t not in m.inputs:
                     raise NotRepresentable(f"(b) {m.name}: {op} routes the internal class {t} ({r})")
                 if routes.setdefault(t, r) != r:
                     raise NotRepresentable(f"routes {m.name}: {t} routed {routes[t]} and {r} by different members")
-        mf = Family(m.name, rep.digits, rep.merge, "own", tuple(sorted(routes.items())))
+        mf = OpMapping(m.name, rep.splits, rep.reduction, "own", tuple(sorted(routes.items())))
         for op, f in member_family(cg, m, mf).items():
             have = fam[op]
-            if (have.digits, have.merge, dict(have.routes)) != (f.digits, f.merge, dict(f.routes)):
-                raise NotRepresentable(f"(c) {m.name}: {op}'s family {have.digits} {have.merge} {have.routes} is not "
-                                       f"the macro family's {f.digits} {f.merge} {f.routes} ({m.rep_op}'s)")
+            if (have.splits, have.reduction, dict(have.routing)) != (f.splits, f.reduction, dict(f.routing)):
+                raise NotRepresentable(f"(c) {m.name}: {op}'s family {have.splits} {have.reduction} {have.routing} is not "
+                                       f"the macro family's {f.splits} {f.reduction} {f.routing} ({m.rep_op}'s)")
         out.append(mf)
     fences = tuple(dict.fromkeys(cg.op_to_macro[op] for op in prog.fences))
     for x in fences:
         if cg.macro_by_name[x].ops[0] not in prog.fences:
             raise NotRepresentable(f"fence {x}: the program fences {[op for op in prog.fences]}, not its first member")
-    return Program(tuple(out), prog.params, prog.choice, fences)
+    return BlockProgram(tuple(out), prog.parameter_placement, prog.graph_selection, fences)
 
 
 # ----------------------------------------------------------------------------------------------- pricing

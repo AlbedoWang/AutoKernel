@@ -1,7 +1,7 @@
 """S3 of the Block IR search plan, part 1: the priced space of the MILP (milp.py).  Every number is S1's (common/cost.py)
 on the same work, through S1's own functions: no second pricing formula.
 
-Option: one Family of one op with kernel "own" (digits = skeleton x local digits x zigzag, space.cores; its routes and
+Option: one OpMapping of one op with kernel "own" (digits = skeleton x local digits x zigzag, space.cores; its routes and
 merge rule, space.family_options).  Priced per device and slot: Blocks.compute of the task's clipped block (0 where the
 mask removes the task).  Its class on every tensor it touches (`keys`) is the exact instantiated interface:
   output class  (op, merge rule when a piece is partial, per slot per device: the written box, its coverage, the
@@ -33,7 +33,7 @@ from autokernel.compiler.cost import Blocks, _Run, _collectives, nbytes
 from autokernel.compiler.ir.tasks import Box, Compute
 from autokernel.compiler.ir.signature import CONTRACTING
 from autokernel.compiler.topology import remote
-from autokernel.compiler.ir.block import TIME, Program, blocks as digit_blocks, instantiate, relay_digit, successor, values
+from autokernel.compiler.ir.block import TIME, BlockProgram, blocks as digit_blocks, instantiate, relay_digit, successor, values
 from autokernel.compiler.lower import _Lowering
 
 CONTRACT = "contract"           # the pseudo consumer of a case output: its contract placement
@@ -131,13 +131,13 @@ def option(case, mesh, fam, blocks):
 
 def _prod_key(case, M, fam, o, slots, out):
     g = case.g
-    rep = [tuple(M.coord(d, u) for u in M.names if not any(x.role == u for x in fam.digits)) for d in range(M.world)]
+    rep = [tuple(M.coord(d, u) for u in M.names if not any(x.role == u for x in fam.splits)) for d in range(M.world)]
 
     def piece(r, d):
         return None if r is None else (project(g, o, r, out), coverage(g, o, out, r), rep[d])
     pieces = tuple(tuple(piece(per[d][1], d) for d in range(M.world)) for _, per in slots)
     partial = any(p is not None and p[1] is not None for s in pieces for p in s)
-    return fam.op, fam.merge if partial else None, pieces
+    return fam.op, fam.reduction if partial else None, pieces
 
 
 def _need_key(g, M, fam, o, slots, t):
@@ -149,7 +149,7 @@ def _need_key(g, M, fam, o, slots, t):
     if route == "relay":                            # forwards are emitted per reader (lower.forward): no sharing
         i, digit = relay_digit(g, fam, t)
         relay = (fam.op, TIME.index(digit.role), digit.n, tuple(tau for tau, _ in slots),
-                 tuple(successor(M, fam.digits, i, d) for d in range(M.world)))
+                 tuple(successor(M, fam.splits, i, d) for d in range(M.world)))
     return route, boxes, relay
 
 
@@ -178,7 +178,7 @@ class _Pair(_Lowering):
         self.paired, self.backward = {}, False
         self.case, self.g = case, case.g
         self.mesh = Mesh(tuple(tuple(d) for d in mesh))
-        self.prog = Program(tuple(fams), tuple(params))
+        self.prog = BlockProgram(tuple(fams), tuple(params))
         self.choice = {**case.choice, **choice}
         self.order = [f.op for f in fams]
         self.fams = {f.op: f for f in fams}
@@ -201,7 +201,7 @@ class _Pair(_Lowering):
 
 
 class Space:
-    """the priced space of `case` on `mesh` over `families` (op -> [Family], kernel own) and `placements` (weight ->
+    """the priced space of `case` on `mesh` over `families` (op -> [OpMapping], kernel own) and `placements` (weight ->
     [None or digits], space.param_options' form), on the machine (m, tab); blocks: a Blocks of them to reuse"""
 
     def __init__(self, case, mesh, families, placements, m, tab, blocks=None):
@@ -289,8 +289,8 @@ class Space:
 
 
 def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None, contract=None):
-    """the Pair of class t from `producer` (a Family; None: the case input, or the weight start `placement` (weight,
-    digits or None)) to `consumer` (a Family, or a tuple of the Families of one fused group reading t -- a MacroOp's
+    """the Pair of class t from `producer` (a OpMapping; None: the case input, or the weight start `placement` (weight,
+    digits or None)) to `consumer` (a OpMapping, or a tuple of the Families of one fused group reading t -- a MacroOp's
     members, coarsen.py --, their tasks the reader's; None: the case output contract, or `contract` [(dev, Box)] when
     given: a weight gradient's, its weight's start placement the pair stands for)"""
     readers = consumer if isinstance(consumer, tuple) else (consumer,) if consumer is not None else ()
@@ -305,7 +305,7 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None, co
             params = ((w, digits),)
     low = _Pair(case, mesh, t, fams, params, choice, consumer is None, producer and producer.op, contract)
     plan = low.run()
-    chain = low.boundary if producer is not None and producer.merge == "chain" else 0
+    chain = low.boundary if producer is not None and producer.reduction == "chain" else 0
     reader = frozenset(f.op for f in readers) if readers else None
     read = lambda rep: _read(rep, plan, t, producer and producer.op, reader, chain,  # noqa: E731
                              Mesh(mesh).world)

@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from proto.ir_study.common import catalog as C
 from proto.ir_study.common.builders import Builder
-from proto.ir_study.ir_c.ir import LOCAL, Digit, Family, Program
+from proto.ir_study.ir_c.ir import LOCAL, AxisSplit, OpMapping, BlockProgram
 
 
 def over(mesh, axis, zigzag=False, role=None):
     """digits splitting `axis` over every mesh dim in rank order (role: one role for all of them instead)"""
-    return tuple(Digit(axis, n, role or u, zigzag=zigzag and i == 0) for i, (u, n) in enumerate(mesh))
+    return tuple(AxisSplit(axis, n, role or u, zigzag=zigzag and i == 0) for i, (u, n) in enumerate(mesh))
 
 
 class Writer:
@@ -68,30 +68,30 @@ def attention(w, kind, zigzag=False, carried=False, head_dim=None):
     R, mesh, att = w.R, w.mesh, w.R.attention
     heads = R.heads[0]
     if kind == "ulysses":
-        return Family(att, over(mesh, heads))
+        return OpMapping(att, over(mesh, heads))
     if kind in ("agkv", "aglatent"):
-        return Family(att, w.sp(att, zigzag))
+        return OpMapping(att, w.sp(att, zigzag))
     if kind == "ring":
         s = over(mesh, R.seq, zigzag)
-        key = Digit(R.key, w.W, "t0", shift=tuple(range(len(s))), zigzag=zigzag)
-        return Family(att, s + (key,), merge="chain", kernel="carry" if carried else "own",
-                      routes=tuple((t, "relay") for t in w.kv()))
+        key = AxisSplit(R.key, w.W, "t0", shift=tuple(range(len(s))), zigzag=zigzag)
+        return OpMapping(att, s + (key,), reduction="chain", kernel="carry" if carried else "own",
+                      routing=tuple((t, "relay") for t in w.kv()))
     if kind == "passq":
         k = over(mesh, R.key, zigzag)
-        q = Digit(R.seq, w.W, "t0", shift=tuple(range(len(k))), zigzag=zigzag)
-        return Family(att, k + (q,), routes=tuple((t, "relay") for t in w.q()))
+        q = AxisSplit(R.seq, w.W, "t0", shift=tuple(range(len(k))), zigzag=zigzag)
+        return OpMapping(att, k + (q,), routing=tuple((t, "relay") for t in w.q()))
     if kind == "usp":
         # queries: the union of the head-dim group's sequence blocks (rank order): the head dim's digit is local
-        s = [Digit(R.seq, n, LOCAL if u == head_dim else u) for u, n in mesh]
+        s = [AxisSplit(R.seq, n, LOCAL if u == head_dim else u) for u, n in mesh]
         while s[-1].role == LOCAL:
             s.pop()
         ring = next(i for i, d in enumerate(s) if d.role != LOCAL)
-        key = [Digit(R.key, d.n, LOCAL if d.role == LOCAL else "t0", shift=() if d.role == LOCAL else (ring,))
+        key = [AxisSplit(R.key, d.n, LOCAL if d.role == LOCAL else "t0", shift=() if d.role == LOCAL else (ring,))
                for d in s]
-        h = Digit(heads, dict(mesh)[head_dim], head_dim)
-        return Family(att, tuple(s) + tuple(key) + (h,), merge="chain", routes=tuple((t, "relay") for t in w.kv()))
+        h = AxisSplit(heads, dict(mesh)[head_dim], head_dim)
+        return OpMapping(att, tuple(s) + tuple(key) + (h,), reduction="chain", routing=tuple((t, "relay") for t in w.kv()))
     if kind == C.MERCURY_HYBRID:
-        return Family(att, mercury_digits(w), merge="chain", routes=tuple((t, "hoist") for t in w.q() + w.kv()))
+        return OpMapping(att, mercury_digits(w), reduction="chain", routing=tuple((t, "hoist") for t in w.q() + w.kv()))
     raise ValueError(kind)
 
 
@@ -104,13 +104,13 @@ def mercury_digits(w):
     heads, key, seq = R.heads[0], R.key, R.seq
     if sizes == (2, 4):
         (a, _), (b, _) = mesh
-        return (Digit(heads, 2, a), Digit(heads, 2, b), Digit(key, 2, b),
-                Digit(seq, 2, "t0", shift=(1,)), Digit(seq, 2, "t1", shift=(2,)))
+        return (AxisSplit(heads, 2, a), AxisSplit(heads, 2, b), AxisSplit(key, 2, b),
+                AxisSplit(seq, 2, "t0", shift=(1,)), AxisSplit(seq, 2, "t1", shift=(2,)))
     if sizes == (4, 2):
         (a, _), (b, _) = mesh
-        return Digit(heads, 4, a), Digit(key, 2, b), Digit(seq, 2, "t0", shift=(1,))
+        return AxisSplit(heads, 4, a), AxisSplit(key, 2, b), AxisSplit(seq, 2, "t0", shift=(1,))
     (u, _), = mesh
-    return Digit(heads, 4, u), Digit(key, 2, u), Digit(seq, 2, "t0", shift=(1,))
+    return AxisSplit(heads, 4, u), AxisSplit(key, 2, u), AxisSplit(seq, 2, "t0", shift=(1,))
 
 
 def attention_block(w, ops, kind, fsdp=False, zigzag=False, carried=False, head_dim=None):
@@ -118,41 +118,41 @@ def attention_block(w, ops, kind, fsdp=False, zigzag=False, carried=False, head_
     through its K / V (catalog._kv_side) replicated -- K / V recomputed from the gathered latent"""
     side = C._kv_side(C._Ctx(Builder(w.case, w.mesh, "roles", w.R.choice), w.R), ops) if kind == "aglatent" else ()
     fams = [attention(w, kind, zigzag, carried, head_dim) if op == w.R.attention else
-            Family(op, () if op in side else w.sp(op, zigzag)) for op in ops]
+            OpMapping(op, () if op in side else w.sp(op, zigzag)) for op in ops]
     return fams, w.fsdp(ops) if fsdp else ()
 
 
 # ----------------------------------------------------------------------------------------------- tensor parallel
 def tpsp(w, ops):
-    return [Family(op, w.tp(op)) for op in ops], ()
+    return [OpMapping(op, w.tp(op)) for op in ops], ()
 
 
 def asynctp(w, ops, chunks=2):
     """column / row projections in `chunks` time chunks of every device's sequence block (strided: a local digit over
     the W blocks outside the time digit), the rest as TP+SP"""
-    loop = (Digit(w.R.seq, w.W, LOCAL), Digit(w.R.seq, chunks, "t0"))
-    return [Family(op, w.tp(op) + (loop if w.gemm(op) in ("column", "row") else ())) for op in ops], ()
+    loop = (AxisSplit(w.R.seq, w.W, LOCAL), AxisSplit(w.R.seq, chunks, "t0"))
+    return [OpMapping(op, w.tp(op) + (loop if w.gemm(op) in ("column", "row") else ())) for op in ops], ()
 
 
 def domino(w, ops, chunks=2):
     """TP without sequence sharding, every op in `chunks` contiguous sequence chunks"""
-    return [Family(op, w.tp(op, sp=False) + (Digit(w.R.seq, chunks, "t0"),)) for op in ops], ()
+    return [OpMapping(op, w.tp(op, sp=False) + (AxisSplit(w.R.seq, chunks, "t0"),)) for op in ops], ()
 
 
 def sp_block(w, ops, fsdp=False):
-    return [Family(op, w.sp(op)) for op in ops], w.fsdp(ops) if fsdp else ()
+    return [OpMapping(op, w.sp(op)) for op in ops], w.fsdp(ops) if fsdp else ()
 
 
 def tp_block(w, ops):
     """TP without token sharding (decode): ops with model axes split over them, every other op replicated"""
-    return [Family(op, w.tp(op, sp=False)) for op in ops], ()
+    return [OpMapping(op, w.tp(op, sp=False)) for op in ops], ()
 
 
 def dp_attention(w, ops):
     """every op token-sharded except the ops writing a case output (the cache writes): replicated, from their
     gathered inputs, so the caches stay where the contract holds them"""
     outs = set(w.case.outputs)
-    return [Family(op, () if outs & {w.case.class_of[t] for t in w.g.op_by_name(op).outputs} else w.sp(op))
+    return [OpMapping(op, () if outs & {w.case.class_of[t] for t in w.g.op_by_name(op).outputs} else w.sp(op))
             for op in ops], ()
 
 
@@ -183,7 +183,7 @@ def program(case, mesh, name, choice=None, **knobs):
     pick = tuple(sorted(R.choice.items())) if choice else ()
     if name == "domino-layer":
         fams, params = domino(w, R.attn + R.mlp, **knobs)
-        return Program(tuple(fams), params, choice=pick)
+        return BlockProgram(tuple(fams), params, graph_selection=pick)
     if name == C.MERCURY_HYBRID:
         parts = [(R.attn, C.MERCURY_HYBRID), (R.mlp, "sp")]
     elif "|" in name:
@@ -198,7 +198,7 @@ def program(case, mesh, name, choice=None, **knobs):
         params += p
         if k:
             fences.append(ops[0])
-    return Program(tuple(fams), tuple(params), choice=pick, fences=tuple(fences))
+    return BlockProgram(tuple(fams), tuple(params), graph_selection=pick, fences=tuple(fences))
 
 
 # ----------------------------------------------------------------------------------------------- outside the catalog
@@ -219,11 +219,11 @@ def heads_x_agkv(case, mesh):
     all-gathered (Ulysses x AG-KV); every other op sequence-sharded.  Not applicable on a flat mesh (by definition)"""
     w = Writer(case, mesh)
     (a, na), (b, nb) = two_d(w, "heads_x_agkv")
-    att = Family(w.R.attention, (Digit(w.R.heads[0], na, a), Digit(w.R.seq, nb, b)))
-    fams = [att if op == w.R.attention else Family(op, w.sp(op)) for op in w.R.attn]
+    att = OpMapping(w.R.attention, (AxisSplit(w.R.heads[0], na, a), AxisSplit(w.R.seq, nb, b)))
+    fams = [att if op == w.R.attention else OpMapping(op, w.sp(op)) for op in w.R.attn]
     if w.R.mlp:
         fams += sp_block(w, w.R.mlp)[0]
-    return Program(tuple(fams), fences=(w.R.mlp[0],) if w.R.mlp else ())
+    return BlockProgram(tuple(fams), fences=(w.R.mlp[0],) if w.R.mlp else ())
 
 
 def tp_x_sp(case, mesh):
@@ -234,11 +234,11 @@ def tp_x_sp(case, mesh):
     fams = []
     for op in w.R.attn + w.R.mlp:
         m = w.model(op)
-        d = (Digit(m[0], na, a),) if m else (Digit(w.R.seq, na, a),) if w.iterates(op, w.R.seq) else ()
+        d = (AxisSplit(m[0], na, a),) if m else (AxisSplit(w.R.seq, na, a),) if w.iterates(op, w.R.seq) else ()
         if w.iterates(op, w.R.seq):
-            d += (Digit(w.R.seq, nb, b),)
-        fams.append(Family(op, d))
-    return Program(tuple(fams))
+            d += (AxisSplit(w.R.seq, nb, b),)
+        fams.append(OpMapping(op, d))
+    return BlockProgram(tuple(fams))
 
 
 def head_chunked_ulysses(case, mesh, chunks=2):
@@ -255,12 +255,12 @@ def head_chunked_ulysses(case, mesh, chunks=2):
     qh = w.R.heads[1]
     fams = []
     for op in w.R.attn + w.R.mlp:
-        loop = (Digit(qh, chunks, "t0"),) if w.iterates(op, qh) else ()
+        loop = (AxisSplit(qh, chunks, "t0"),) if w.iterates(op, qh) else ()
         if op == w.R.attention:
-            fams.append(Family(op, over(w.mesh, w.R.heads[0]) + loop))
+            fams.append(OpMapping(op, over(w.mesh, w.R.heads[0]) + loop))
         else:
-            fams.append(Family(op, w.sp(op) + loop, merge="chain" if qh in w.g.op_by_name(op).contract_axes else "consumer"))
-    return Program(tuple(fams), fences=block_fence(w))
+            fams.append(OpMapping(op, w.sp(op) + loop, reduction="chain" if qh in w.g.op_by_name(op).contract_axes else "consumer"))
+    return BlockProgram(tuple(fams), fences=block_fence(w))
 
 
 def cm_asynctp(case, mesh):
@@ -274,13 +274,13 @@ def cm_asynctp(case, mesh):
     for op in w.R.attn + w.R.mlp:
         d = w.tp(op)
         if w.gemm(op) in ("column", "row"):
-            d += (Digit(w.R.seq, w.W, "t0", shift=tuple(range(len(d)))),)
+            d += (AxisSplit(w.R.seq, w.W, "t0", shift=tuple(range(len(d)))),)
             src = [t for t in w.g.op_by_name(op).inputs if t not in case.params]
-            fams.append(Family(op, d, merge="chain" if w.gemm(op) == "row" else "consumer",
-                               routes=tuple((t, "relay") for t in src) if w.gemm(op) == "column" else ()))
+            fams.append(OpMapping(op, d, reduction="chain" if w.gemm(op) == "row" else "consumer",
+                               routing=tuple((t, "relay") for t in src) if w.gemm(op) == "column" else ()))
         else:
-            fams.append(Family(op, d))
-    return Program(tuple(fams), fences=block_fence(w))
+            fams.append(OpMapping(op, d))
+    return BlockProgram(tuple(fams), fences=block_fence(w))
 
 
 def ring_merged_qkv(case, mesh):
@@ -298,9 +298,9 @@ def ring_merged_qkv(case, mesh):
             for t in g.op_by_name(src).inputs:
                 if t in g.extraction.residents:
                     choice[t] = g.extraction.residents[t]
-    base = {f.op: f for f in program(case, mesh, "ring").families}
+    base = {f.op: f for f in program(case, mesh, "ring").mappings}
     ops = computed(case, {**case.choice, **choice})
-    return Program(tuple(base.get(op, Family(op, w.sp(op))) for op in ops), choice=tuple(sorted(choice.items())))
+    return BlockProgram(tuple(base.get(op, OpMapping(op, w.sp(op))) for op in ops), graph_selection=tuple(sorted(choice.items())))
 
 
 # ----------------------------------------------------------------------------------------------- e-graph v2 forms
@@ -332,9 +332,9 @@ def column_split(case, mesh):
         if o.kind == "einsum" and w.R.hidden in o.contract_axes and set(o.inputs) & set(case.params):
             cols = [a for a in o.iter_axes if a not in o.contract_axes and a != w.R.seq
                     and not w.g.axes[a].has("inner")]
-            f = Family(f.op, over(w.mesh, cols[0]) if cols else ())
+            f = OpMapping(f.op, over(w.mesh, cols[0]) if cols else ())
         fams.append(f)
-    return Program(tuple(fams), fences=block_fence(w))
+    return BlockProgram(tuple(fams), fences=block_fence(w))
 
 
 def split_kv(case, mesh, choice=None):
@@ -343,8 +343,8 @@ def split_kv(case, mesh, choice=None):
     read (flash-decoding across devices)"""
     w = Writer(case, mesh, choice)
     *rest, (u, n) = w.mesh
-    att = Family(w.R.attention, tuple(Digit(w.R.heads[0], k, v) for v, k in rest) + (Digit(w.R.key, n, u),))
+    att = OpMapping(w.R.attention, tuple(AxisSplit(w.R.heads[0], k, v) for v, k in rest) + (AxisSplit(w.R.key, n, u),))
     fams = [att if f.op == w.R.attention else f for f in tp_block(w, w.R.attn)[0]]
     fams += tp_block(w, w.R.mlp)[0]
-    return Program(tuple(fams), choice=tuple(sorted(w.R.choice.items())) if choice else (),
+    return BlockProgram(tuple(fams), graph_selection=tuple(sorted(w.R.choice.items())) if choice else (),
                    fences=(w.R.mlp[0],) if w.R.mlp else ())

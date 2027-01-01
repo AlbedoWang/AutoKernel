@@ -14,7 +14,7 @@ from proto.ir_study.common.check import check
 from proto.ir_study.common.plan import Compute, Merge, Move
 from proto.ir_study.common.signature import signature
 from proto.ir_study.ir_c import programs as P
-from proto.ir_study.ir_c.ir import Family, blocks, check_family, values
+from proto.ir_study.ir_c.ir import OpMapping, blocks, check_family, values
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.test_ir_c import _in_space, _verdict
 
@@ -103,7 +103,7 @@ def test_absorbed_attention(cn, name, mesh):
     assert inner and all(cs.g.axes[a].has("inner") for a in inner)
     assert all(t.region.get(a) is None for t in plan.tasks if isinstance(t, Compute) and t.op == att for a in inner)
     with pytest.raises(Illegal, match="^C1 "):
-        check_family(cs.g, dict(mesh), Family(att, P.over(mesh, inner[0])))
+        check_family(cs.g, dict(mesh), OpMapping(att, P.over(mesh, inner[0])))
 
 
 # ----------------------------------------------------------------------------------------------- (b) packed projections
@@ -144,7 +144,7 @@ def test_packed_direct_sum_split_is_illegal(mesh):
     total, = [a for a in o.iter_axes if cs.g.axes[a].sum_of]
     assert [a for a in o.iter_axes if a not in o.contract_axes and not cs.g.axes[a].has("inner")] == [C.roles(cs).seq]
     with pytest.raises(Illegal, match="^C1 "):
-        check_family(cs.g, dict(mesh), Family(op, P.over(mesh, total)))
+        check_family(cs.g, dict(mesh), OpMapping(op, P.over(mesh, total)))
     _ok(cs, mesh, P.column_split(cs, mesh), "column split")
 
 
@@ -165,7 +165,7 @@ def test_derived_residents(cn, name, sharded, mesh):
     prog = P.program(cs, mesh, name, choice=choice)
     heads = P.over(mesh, C.roles(cs, choice).heads[0])
     if sharded:
-        prog = replace(prog, params=tuple((n, heads) for n in sorted(products.values())))
+        prog = replace(prog, parameter_placement=tuple((n, heads) for n in sorted(products.values())))
     plan = _ok(cs, mesh, prog, name + " precomputed")
     m = Mesh(tuple(mesh))
     for n in products.values():

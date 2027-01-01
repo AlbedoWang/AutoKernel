@@ -6,7 +6,7 @@ S1Pool(case_name, mesh, processes=16, size="full").evaluate(programs, params) ->
   workers   `processes` worker processes, each with its own case (common/cases.case(name, size, mesh)), h100x8 machine and
             tables (price/machine.load) and common/cost.Blocks (its memo kept across calls); forked, so a trace or table
             the parent already loaded (cases._layer's, machine.load's caches) is inherited, not rebuilt
-  per plan  the program with its params replaced by the given weight starts (ir.Program.params), lowered (lower.lower)
+  per plan  the program with its params replaced by the given weight starts (ir.BlockProgram.parameter_placement), lowered (lower.lower)
             and priced (common/cost.price); a lowering or pricing that raises Illegal or ValueError is "illegal" (S1
             inf, the error kept); full-size paired training requires measured attention rows.
             Then its signature hash (sha1 of
@@ -55,7 +55,7 @@ from autokernel.compiler.cost import Blocks, price
 from autokernel.compiler.ir.tasks import Compute
 from autokernel.compiler.ir.signature import signature
 from autokernel.compiler.search.coarsen import member_digits, member_family, unpack
-from autokernel.compiler.ir.block import LOCAL, MERGES, TIME, Digit, Family, Program, check_family, is_spatial, timed
+from autokernel.compiler.ir.block import LOCAL, MERGES, TIME, AxisSplit, OpMapping, BlockProgram, check_family, is_spatial, timed
 from autokernel.compiler.lower import computed, lower
 from autokernel.compiler.search.milp import fuse
 from autokernel.compiler.search.space import LOCALS, MAX_TIME, cap, partial, route_options, time_options
@@ -81,8 +81,8 @@ class Result:
 
 def canonical(prog):
     """the program as a tuple independent of the listing order of what lower.py reads as maps or sets"""
-    fams = sorted((replace(f, routes=tuple(sorted(f.routes))) for f in prog.families), key=lambda f: f.op)
-    return (tuple(fams), tuple(sorted(prog.params, key=lambda p: p[0])), tuple(sorted(prog.choice)),
+    fams = sorted((replace(f, routing=tuple(sorted(f.routing))) for f in prog.mappings), key=lambda f: f.op)
+    return (tuple(fams), tuple(sorted(prog.parameter_placement, key=lambda p: p[0])), tuple(sorted(prog.graph_selection)),
             tuple(sorted(prog.fences)))
 
 
@@ -90,8 +90,8 @@ def _log_search(stage, programs):
     count = alternatives = temporal = 0
     for p in programs:
         count += 1
-        alternatives += bool(p.choice)
-        temporal += any(timed(f.digits) for f in p.families)
+        alternatives += bool(p.graph_selection)
+        temporal += any(timed(f.splits) for f in p.mappings)
     print(f"{stage} programs={count} with_choice={alternatives} with_time={temporal}", flush=True)
 
 
@@ -135,8 +135,8 @@ def _evaluate(prog):
 def own_kernels(prog):
     """prog with every "group:<name>" kernel back to "own": one launch per task, the unfused plans the H100 anchor
     executes (h100_anchor/plans.py)"""
-    return replace(prog, families=tuple(replace(f, kernel="own") if f.kernel.startswith("group:") else f
-                                        for f in prog.families))
+    return replace(prog, mappings=tuple(replace(f, kernel="own") if f.kernel.startswith("group:") else f
+                                        for f in prog.mappings))
 
 
 def _kernels(prog, fused):
@@ -154,7 +154,7 @@ def _evaluate_fused(job):
         return Result(None, math.inf, None, None, f"{type(ex).__name__}: {ex}"[:300],
                       dict(failed=time.perf_counter() - t0))
     t1 = time.perf_counter()
-    r = _evaluate(replace(fused, params=params))
+    r = _evaluate(replace(fused, parameter_placement=params))
     return replace(r, seconds=dict(fuse=t1 - t0, **r.seconds))
 
 
@@ -181,7 +181,7 @@ class _Pool:
         self.coord = {}             # canonical unpacked program -> _coordinate's answer
 
     def evaluate(self, programs, params):
-        progs = [replace(p, params=tuple(w)) for p, w in zip(programs, params, strict=True)]
+        progs = [replace(p, parameter_placement=tuple(w)) for p, w in zip(programs, params, strict=True)]
         return self._map(_evaluate, [(canonical(p), p) for p in progs])
 
     def evaluate_macro(self, cg, macro_programs, params):
@@ -231,7 +231,7 @@ class _Pool:
 def blame(cs, prog, plan, rep):
     """the waits on d* split as cost.py:768-786 and attributed (module docstring)"""
     nodes, crit = rep.nodes, rep.critical
-    choice = {**cs.choice, **dict(prog.choice)}
+    choice = {**cs.choice, **dict(prog.graph_selection)}
     used = set(computed(cs, choice))
     resident = {c: n for c, n in choice.items() if n in cs.params and c != n}
     succ = defaultdict(list)
@@ -349,15 +349,15 @@ REGION_SIZES = (2, 4, 8)        # M6: the region's size limit, one drawn per mov
 
 @dataclass
 class Candidate:
-    macro_prog: Program         # the macro program (its params: the seed's, what milp.fuse sees)
-    unpacked: Program           # the op program priced: unpacked, fused, params = its weight starts
+    macro_prog: BlockProgram         # the macro program (its params: the seed's, what milp.fuse sees)
+    unpacked: BlockProgram           # the op program priced: unpacked, fused, params = its weight starts
     sig_hash: str
     s1_ms: float
     report: Result              # the pool's Result: breakdown, blame
 
 
 def _spatial(fam):
-    return tuple(d for d in fam.digits if is_spatial(d))
+    return tuple(d for d in fam.splits if is_spatial(d))
 
 
 class Moves:
@@ -393,7 +393,7 @@ class Moves:
 
     def legal(self, fam):
         mc = self.macro(fam.op)
-        if any(d.axis in mc.forbidden_spatial_axes for d in fam.digits):
+        if any(d.axis in mc.forbidden_spatial_axes for d in fam.splits):
             return False
         try:
             for f in member_family(self.cg, mc, fam).values():
@@ -426,15 +426,15 @@ class Moves:
             opts, part = self.route_options(mc, digits), self.is_partial(mc, digits)
         except ValueError:
             return None
-        old = dict(like.routes) if like is not None else {}
+        old = dict(like.routing) if like is not None else {}
         routes = {}
         for t in sorted(opts):
             r = rng.choice(opts[t]) if rng is not None else old.get(t) if old.get(t) in opts[t] else "stream"
             if r != "stream":
                 routes[t] = r
-        merge = (rng.choice(MERGES) if rng is not None else like.merge if like is not None else "consumer") \
+        merge = (rng.choice(MERGES) if rng is not None else like.reduction if like is not None else "consumer") \
             if part else "consumer"
-        return Family(mc.name, digits, merge, "own", tuple(sorted(routes.items())))
+        return OpMapping(mc.name, digits, merge, "own", tuple(sorted(routes.items())))
 
     def time_digits(self, mc, spatial, rng):
         """0..MAX_TIME time digits drawn level by level from space.time_options over the macro's axes (unshifted n in
@@ -450,7 +450,7 @@ class Moves:
                 break
             a, n, q = rng.choice(opts)
             used[a] *= n
-            out.append(Digit(a, n, TIME[lvl], shift=q))
+            out.append(AxisSplit(a, n, TIME[lvl], shift=q))
         return tuple(out)
 
     @staticmethod
@@ -466,7 +466,7 @@ class Moves:
                 if not hit:
                     return None
                 idx.append(hit[0])
-            out.append(Digit(d.axis, d.n, d.role, tuple(idx)))
+            out.append(AxisSplit(d.axis, d.n, d.role, tuple(idx)))
         return tuple(out)
 
     # ---- the operators: {macro name: new family (None: not constructible)}, or None when the operator does not apply
@@ -485,7 +485,7 @@ class Moves:
             split = math.prod(d.n for d in times if d.axis == axis)
             opts = [n for n in LOCALS if cap(self.g, axis) % (split * n) == 0]
             if opts and rng.getrandbits(1):
-                local += (Digit(axis, rng.choice(opts), LOCAL),)
+                local += (AxisSplit(axis, rng.choice(opts), LOCAL),)
         new = self.family(mc, spatial + local + times, rng=rng)
         return {name: new} if new != f else None
 
@@ -493,9 +493,9 @@ class Moves:
         """M2_Propagate: a contracting MacroOp's time digits, route and merge carried onto its adjacent upstream /
         downstream / both MacroOps where they are compatible (axes present, shift digits matched)"""
         f = fams[name]
-        if not timed(f.digits):
+        if not timed(f.splits):
             return None
-        times = tuple(d for d in f.digits if not is_spatial(d))
+        times = tuple(d for d in f.splits if not is_spatial(d))
         side = rng.choice(("up", "down", "both"))
         near = (self.up[name] if side != "down" else set()) | (self.down[name] if side != "up" else set())
         out = {}
@@ -504,10 +504,10 @@ class Moves:
             spatial = _spatial(fn)
             if any(d.axis not in mc.axes or d.role == LOCAL and any(s.axis == d.axis for s in spatial) for d in times):
                 continue
-            ts = self.remap(times, f.digits, spatial)
+            ts = self.remap(times, f.splits, spatial)
             if ts is None:
                 continue
-            like = Family(n, (), f.merge, "own", tuple({**dict(fn.routes), **dict(f.routes)}.items()))
+            like = OpMapping(n, (), f.reduction, "own", tuple({**dict(fn.routing), **dict(f.routing)}.items()))
             new = self.family(mc, spatial + ts, like=like)
             if new is not None and new != fn and self.legal(new):       # compatible: legal on that MacroOp
                 out[n] = new
@@ -523,13 +523,13 @@ class Moves:
         sp = _spatial(fams[rng.choice(near)])
         if any(d.axis not in mc.axes for d in sp) or sp == _spatial(f):
             return None
-        ts = self.remap(tuple(d for _, d in timed(f.digits)), f.digits, sp) or ()
+        ts = self.remap(tuple(d for _, d in timed(f.splits)), f.splits, sp) or ()
         return {name: self.family(mc, sp + ts, like=f)}
 
     def first_split(self, fam):
         """(axis, extent, mesh dim, zigzag) of the first digit of the first causal axis the family splits, when that
         digit is spatial; else None"""
-        for d in fam.digits:
+        for d in fam.splits:
             if self.g.axes[d.axis].has("causal"):
                 return (d.axis, d.n, d.role, d.zigzag) if is_spatial(d) else None
         return None
@@ -551,17 +551,17 @@ class Moves:
         out = {}
         for n in sorted(chain):
             f = fams[n]
-            i = next(i for i, d in enumerate(f.digits) if d.axis == key[0])
-            out[n] = replace(f, digits=f.digits[:i] + (replace(f.digits[i], zigzag=not key[3]),) + f.digits[i + 1:])
+            i = next(i for i, d in enumerate(f.splits) if d.axis == key[0])
+            out[n] = replace(f, splits=f.splits[:i] + (replace(f.splits[i], zigzag=not key[3]),) + f.splits[i + 1:])
         return out
 
     def swap(self, fams, name, rng):
         """M3 swap: a contracting MacroOp set to another of its SpatialSpace options (spatial digits, merge consumer)"""
         f = fams[name]
-        opts = [o for o in self.options(name) if o != f.digits]
+        opts = [o for o in self.options(name) if o != f.splits]
         if not opts:
             return None
-        return {name: Family(name, rng.choice(opts), "consumer")}
+        return {name: OpMapping(name, rng.choice(opts), "consumer")}
 
     @staticmethod
     def fence(prog, name):
@@ -575,8 +575,8 @@ class Moves:
         them, routes / merge where still legal); a contracting MacroOp: the SpatialSpace option itself, merge
         consumer, as M3_Swap"""
         if mc.is_contracting:
-            return Family(mc.name, spatial, "consumer")
-        return self.family(mc, spatial + (self.remap(tuple(d for _, d in timed(f.digits)), f.digits, spatial) or ()),
+            return OpMapping(mc.name, spatial, "consumer")
+        return self.family(mc, spatial + (self.remap(tuple(d for _, d in timed(f.splits)), f.splits, spatial) or ()),
                            like=f)
 
     def region(self, fams, name, spatial, edges, limit):
@@ -617,7 +617,7 @@ class Moves:
         if op in ("M1_TimeRoute", "M3_Swap"):
             return mc.is_contracting
         if op == "M2_Propagate":
-            return mc.is_contracting and bool(timed(fams[name].digits))
+            return mc.is_contracting and bool(timed(fams[name].splits))
         if op == "M3_Reanchor":
             return not mc.is_contracting and any(x in fams for x in self.up[name] | self.down[name])
         if op == "M5_Fence":
@@ -650,7 +650,7 @@ class Moves:
         of the hotspot lists `hot` (Moves.hot; the list drawn uniformly among those holding an eligible MacroOp, then
         the MacroOp uniformly), else uniformly among all eligible; "none": the operator does not apply to it or
         changes nothing"""
-        fams = {f.op: f for f in prog.families}
+        fams = {f.op: f for f in prog.mappings}
         names = {op: [n for n in sorted(fams) if self.eligible(op, fams, n)] for op in OPERATORS}
         ops = [op for op in OPERATORS if names[op]]
         if not ops:
@@ -668,21 +668,21 @@ class Moves:
             return None, op, "none"
         if not all(f is not None and self.legal(f) for f in new.values()):
             return None, op, "illegal"
-        return replace(prog, families=tuple(new.get(f.op, f) for f in prog.families)), op, "ok"
+        return replace(prog, mappings=tuple(new.get(f.op, f) for f in prog.mappings)), op, "ok"
 
 
 def _time_seeds(moves, program):
     """Try a legal time split per contraction before the budgeted, stochastic moves."""
-    for i, f in enumerate(program.families):
+    for i, f in enumerate(program.mappings):
         mc = moves.macro(f.op)
         if not mc.is_contracting:
             continue
         spatial = _spatial(f)
         for axis, n, shift in time_options(mc.axes, spatial):
-            digits = spatial + (Digit(axis, n, TIME[0], shift),)
+            digits = spatial + (AxisSplit(axis, n, TIME[0], shift),)
             candidate = moves.family(mc, digits, like=f)
             if candidate is not None and moves.legal(candidate):
-                yield replace(program, families=program.families[:i] + (candidate,) + program.families[i+1:])
+                yield replace(program, mappings=program.mappings[:i] + (candidate,) + program.mappings[i+1:])
                 break
 
 
@@ -721,7 +721,7 @@ def _check_small(build_case, cs, mesh, prog):
     small = build_case(cs.name, "small", mesh)
     try:
         ps = translate(prog, cs, small)
-        for f in ps.families:
+        for f in ps.mappings:
             check_family(small.g, dict(mesh), f)
         plan = lower(small, mesh, ps)
     except Illegal as e:
@@ -757,7 +757,7 @@ def _search_stage2(build_case, cg, mesh, m, tab, seeds, beam_width=12, budget_se
     trace = dict(case=cs.name, size=cs.size, mesh=mesh, beam_width=beam_width, budget_seconds=budget_seconds,
                  procs=procs, seed=seed, objective="fused S1" if fused else "unfused S1", rounds=[])
     try:
-        legal = [s for s in seeds if all(mv.legal(f) for f in s.families)]
+        legal = [s for s in seeds if all(mv.legal(f) for f in s.mappings)]
         seen = {canonical(s) for s in legal}
         origin = {}                                 # canonical macro program -> (operator, its parent's)
         t0 = time.perf_counter()
@@ -792,7 +792,7 @@ def _search_stage2(build_case, cg, mesh, m, tab, seeds, beam_width=12, budget_se
                     seen.add(canonical(nb))
                     origin[canonical(nb)] = (op, canonical(c.macro_prog))
                     mps.append(nb)
-                    starts.append(c.unpacked.params)
+                    starts.append(c.unpacked.parameter_placement)
                     ops[op] += 1
                     got += 1
             res = pool.evaluate_macro(cg, mps, starts)
@@ -820,7 +820,7 @@ def _search_stage2(build_case, cg, mesh, m, tab, seeds, beam_width=12, budget_se
                                         predicted_s=predicted, wall_s=time.perf_counter() - t0,
                                         elapsed_s=time.perf_counter() - t_start))
         t0 = time.perf_counter()
-        _log_search("generated", (Program(*key) for key in seen))
+        _log_search("generated", (BlockProgram(*key) for key in seen))
         _log_search("scored", priced)
         top, evals = m4(pool, cg, beam[:FINAL_TOP])
         beam = _select(top + beam[FINAL_TOP:], beam_width)

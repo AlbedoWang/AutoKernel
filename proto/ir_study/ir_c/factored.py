@@ -67,7 +67,7 @@ from proto.ir_study.common.cost import Blocks, nbytes, price
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.ir_c import space as SP
 from proto.ir_study.common.plan import Box
-from proto.ir_study.ir_c.ir import (LOCAL, TIME, Digit, Family, check_family, instantiate, is_spatial, reads,
+from proto.ir_study.ir_c.ir import (LOCAL, TIME, AxisSplit, OpMapping, check_family, instantiate, is_spatial, reads,
                                     relay_digit, timed)
 from proto.ir_study.ir_c.lower import hull
 from proto.ir_study.ir_c.milp import MILP, US
@@ -109,7 +109,7 @@ class FOption:
 # ----------------------------------------------------------------------------------------------- resolution
 def apply(digits, choice):
     """digits with a local digit of extent e first on axis a and zigzag on a's first digit, per choice {a: (e, z)}"""
-    loc = tuple(Digit(a, e, LOCAL) for a, (e, _) in choice.items() if e)
+    loc = tuple(AxisSplit(a, e, LOCAL) for a, (e, _) in choice.items() if e)
     out = loc + tuple(replace(d, shift=tuple(j + len(loc) for j in d.shift)) for d in digits)
     first = {}
     for i, d in enumerate(out):
@@ -147,7 +147,7 @@ def variants(case, mesh, op, blocks):
     M, dims, top = Mesh(tuple(mesh)), dict(mesh), {a: SP.cap(g, a) for a in X}
     out = {}
     for combo in itertools.product(*(SP.dim_options(X, n) for _, n in mesh)):
-        spatial = tuple(Digit(a, e, u) for (u, _), ch in zip(mesh, combo) for a, e in ch)
+        spatial = tuple(AxisSplit(a, e, u) for (u, _), ch in zip(mesh, combo) for a, e in ch)
         used = defaultdict(lambda: 1)
         for d in spatial:
             used[d.axis] *= d.n
@@ -157,7 +157,7 @@ def variants(case, mesh, op, blocks):
         best = None
         for ch in itertools.product(*([(e, z) for e in (None, *SP.LOCALS) for z in (False, True)] for _ in axes)):
             choice = dict(zip(axes, ch))
-            fam = Family(op, apply(spatial, choice))
+            fam = OpMapping(op, apply(spatial, choice))
             try:
                 check_family(g, dims, fam)
             except Illegal:
@@ -177,7 +177,7 @@ def _out_axes(o, out):
 
 
 def _need_boxes(g, o, slots, t, route, digits, world):
-    lvl = TIME.index(relay_digit(g, Family(o.name, digits, routes=((t, "relay"),)), t)[1].role) \
+    lvl = TIME.index(relay_digit(g, OpMapping(o.name, digits, routing=((t, "relay"),)), t)[1].role) \
         if route == "relay" else None
     out = []
     for d in range(world):
@@ -277,7 +277,7 @@ class Builder:
         if choice:
             digits = apply(sk, choice)
             try:
-                check_family(self.g, dict(self.mesh), Family(self.op, digits))
+                check_family(self.g, dict(self.mesh), OpMapping(self.op, digits))
                 return digits
             except Illegal:
                 pass
@@ -288,7 +288,7 @@ class Builder:
         g, o, case, world = self.g, self.o, self.case, self.world
         t0 = time.time()
         digits = self.resolve(sk)
-        slots = instantiate(g, self.M, Family(self.op, digits))
+        slots = instantiate(g, self.M, OpMapping(self.op, digits))
         regs = [[per[d][1] for _, per in slots] for d in range(world)]
         time_ = tuple(tuple(0.0 if r is None else self.blocks.compute(self.op, r) for r in rs) for rs in regs)
         ins = list(dict.fromkeys(o.inputs))
@@ -319,7 +319,7 @@ class Builder:
         out = []
         for merge, routes in combos:
             routes = dict(routes)
-            fam = Family(self.op, digits, merge, "own", tuple((t, r) for t, r in routes.items() if r != "stream"))
+            fam = OpMapping(self.op, digits, merge, "own", tuple((t, r) for t, r in routes.items() if r != "stream"))
             keys, loops, rep = {}, dict(out_loops), {}
             for t in ins:
                 keys[t] = need[t, routes.get(t, "stream")]
@@ -342,7 +342,7 @@ class Builder:
     def rep(self, digits, merge):
         key = (untimed(digits), merge)
         if key not in self.reps:
-            fam = Family(self.op, key[0], merge if SP.partial(self.case, self.o, key[0]) else "consumer")
+            fam = OpMapping(self.op, key[0], merge if SP.partial(self.case, self.o, key[0]) else "consumer")
             self.reps[key] = (fam, instantiate(self.g, self.M, fam))
         return self.reps[key]
 
@@ -358,7 +358,7 @@ class Builder:
         lower=False: its solo plan key stands for it)"""
         g, o, case, world = self.g, self.o, self.case, self.world
         digits = self.resolve(sk)
-        slots = instantiate(g, self.M, Family(self.op, digits))
+        slots = instantiate(g, self.M, OpMapping(self.op, digits))
         ins = list(dict.fromkeys(o.inputs))
         routes = {t: SP.route_options(g, o, digits, t) for t in ins}
         need = {t: {(NEED, (_need_boxes(g, o, slots, t, r, digits, world),), ()) for r in rs}
@@ -369,7 +369,7 @@ class Builder:
         for mg in merges:
             for rs in itertools.product(*routes.values()):
                 n += 1
-                fam = Family(self.op, digits, mg, "own", tuple((t, r) for t, r in zip(ins, rs) if r != "stream"))
+                fam = OpMapping(self.op, digits, mg, "own", tuple((t, r) for t, r in zip(ins, rs) if r != "stream"))
                 k = self.solo_key(fam, digits, len(slots))
                 held = {}
                 if k is not None:
@@ -398,20 +398,20 @@ class Builder:
     def solo_key(self, fam, digits, slots):
         """the one-sided plan's memo key of a family -- (digits, merge, relayed inputs, chained classes, locally folded
         classes) -- None when it needs none"""
-        kinds = {self.case.class_of[x]: self.kind(digits, slots, fam.merge, x) for x in self.o.outputs}
+        kinds = {self.case.class_of[x]: self.kind(digits, slots, fam.reduction, x) for x in self.o.outputs}
         chained = tuple(c for c, k in kinds.items() if k == "chain")
         local = tuple(c for c, k in kinds.items() if k == "local")
-        relay = tuple(sorted(t for t, r in fam.routes if r == "relay"))
+        relay = tuple(sorted(t for t, r in fam.routing if r == "relay"))
         if not relay and not chained and not local:
             return None
-        return digits, fam.merge if chained or local else "consumer", relay, chained, local
+        return digits, fam.reduction if chained or local else "consumer", relay, chained, local
 
     def lower_solo(self, key):
         """(plan, held) of a solo plan key, memoized: chained classes merged as lowered, locally folded classes
         fetched to every device's own value boxes"""
         if key not in self.plans:
             digits, merge, relay, chained, local = key
-            fam = Family(self.op, digits, merge, "own", tuple((t, "relay") for t in relay))
+            fam = OpMapping(self.op, digits, merge, "own", tuple((t, "relay") for t in relay))
             own = {c: own_boxes(self.case, self.M, fam, x) for x in self.o.outputs
                    for c in [self.case.class_of[x]] if c in local}
             plan, held = lowered(self.case, self.mesh, fam, chained + local, own)
@@ -480,7 +480,7 @@ def _vector(r):
     tails, and the slot count (more time splits bring launches and waits the one-sided terms do not see)"""
     world = len(r.time)
     engines = ("compute", "copy", "copy_src", "nccl")
-    return (math.prod(d.n for _, d in timed(r.fam.digits)),) + tuple(r.span) + \
+    return (math.prod(d.n for _, d in timed(r.fam.splits)),) + tuple(r.span) + \
         tuple(r.dur(d) for d in range(world)) + tuple(r.task(d, 0) for d in range(world)) + \
         tuple(r.task(d, -1) for d in range(world)) + \
         tuple(r.extra.get((e, d), 0.0) for e in engines for d in range(world)) + \
@@ -489,7 +489,7 @@ def _vector(r):
 
 # ----------------------------------------------------------------------------------------------- pairs
 def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None, held=None):
-    """the Pair of class t from `producer` (a representative Family; None: the case input, or the weight start
+    """the Pair of class t from `producer` (a representative OpMapping; None: the case input, or the weight start
     `placement` (weight, digits), or `held` (op, per device the value pieces a merge leaves there)) to the need boxes
     `need` (per device; None: the case output contract)"""
     fams, params, choice = ([producer] if producer is not None else []), (), {}
@@ -517,7 +517,7 @@ def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None, h
         pr = Pair({}, False, {}, zero, dict(zero), dict(zero), frozenset())
         pr.step = None
         return pr
-    chain = low.boundary if producer is not None and producer.merge == "chain" else 0
+    chain = low.boundary if producer is not None and producer.reduction == "chain" else 0
     return realizations(case, plan, blocks, lambda rep: _read(rep, plan, t, producer and producer.op, chain, world,
                                                                need))
 
@@ -592,7 +592,7 @@ def _pair_task(args):
 
 
 class FSpace(Space):
-    """the factored priced space of `case` on `mesh` (module docstring).  families: op -> [skeleton-level Family
+    """the factored priced space of `case` on `mesh` (module docstring).  families: op -> [skeleton-level OpMapping
     (digits without local digits and zigzag, merge, routes)] to price only those (fixed-program checks); None: every
     skeleton with every rule.  sample: per op the fraction of skeletons kept (a random sample, cost estimates).
     placements: weight -> [digits] (default: space.param_options, the 1/N rule).  procs > 1: options (chunks of an op's
@@ -637,7 +637,7 @@ class FSpace(Space):
                 rs = []
                 if families is not None:
                     for f in families.get(op, ()):
-                        rs += b.options(f.digits, [(f.merge, tuple((t, f.route(t)) for t in
+                        rs += b.options(f.splits, [(f.reduction, tuple((t, f.route(t)) for t in
                                                                    dict.fromkeys(self.g.op_by_name(op).inputs)))])
                 else:
                     for sk in sks[op]:

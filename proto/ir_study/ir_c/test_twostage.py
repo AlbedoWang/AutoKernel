@@ -48,7 +48,7 @@ from proto.ir_study.ir_c import experts as E
 from proto.ir_study.ir_c import lns
 from proto.ir_study.ir_c import space as S
 from proto.ir_study.ir_c.coarsen import _branches, coarsen, macro_compute_price, macro_program, member_family, unpack
-from proto.ir_study.ir_c.ir import TIME, Family, Program, check_family, timed
+from proto.ir_study.ir_c.ir import TIME, OpMapping, BlockProgram, check_family, timed
 from proto.ir_study.ir_c.lower import computed, lower
 from proto.ir_study.ir_c.milp import US
 from proto.ir_study.ir_c.spatial import SpatialSpace
@@ -113,8 +113,8 @@ def test_lossless_unpack(cs, cg, mesh):
         except ValueError:                      # not applicable (2-D only, GQA only): experts.py's rows
             continue
         U = unpack(cg, macro_program(cg, prog))
-        assert ({f.op: (f.digits, f.merge, dict(f.routes)) for f in U.families} ==
-                {f.op: (f.digits, f.merge, dict(f.routes)) for f in prog.families}), (label, knobs)
+        assert ({f.op: (f.splits, f.reduction, dict(f.routing)) for f in U.mappings} ==
+                {f.op: (f.splits, f.reduction, dict(f.routing)) for f in prog.mappings}), (label, knobs)
         assert set(U.fences) == set(prog.fences)
         r = check(cs, lower(cs, mesh, U))
         assert r.ok and max(r.error.values()) <= 1e-9, (label, knobs, r.error, r.violations)
@@ -128,7 +128,7 @@ def test_macro_compute_price_is_s1(cs, cg, label):
     mp = macro_program(cg, next(mk for lb, _, mk in E.programs(cs, mesh) if lb == label)())
     plan = lower(cs, mesh, unpack(cg, mp))
     run = _Run(cs, plan, blocks, {})
-    fam = {f.op: f for f in mp.families}
+    fam = {f.op: f for f in mp.mappings}
     checked = 0
     for mc in cg.macros:
         if len(mc.ops) == 1 or mc.name not in fam:
@@ -172,7 +172,7 @@ def test_symmetric_dedupe(cs, mesh):
             c = _canonical(x)
             assert c in keep, (op, x)
             if not any(d.role in TIME for d in x) or not o.spec.get("causal"):
-                assert S.op_entry(g, mesh, Family(op, x)) == S.op_entry(g, mesh, Family(op, c)), (op, x)
+                assert S.op_entry(g, mesh, OpMapping(op, x)) == S.op_entry(g, mesh, OpMapping(op, c)), (op, x)
             dropped += 1
     assert dropped > 0
 
@@ -189,14 +189,14 @@ def test_spatial_options_lower_and_price(cs, cg, flat):
     dims = dict(mesh)
     for mc in cg.macros:
         opts = sp.options[mc.name]
-        assert opts and all(not any(d.role in TIME or d.role == "-" for d in o.digits) for o in opts)
+        assert opts and all(not any(d.role in TIME or d.role == "-" for d in o.splits) for o in opts)
         for o in opts:
             for f in member_family(cg, mc, o.fam).values():
                 check_family(g, dims, f)
         causal = [a for a in mc.axes if g.axes[a].has("causal")]
         if causal:
-            assert any(o.digits and any(d.zigzag for d in o.digits) for o in opts)
-            assert any(o.digits and not any(d.zigzag for d in o.digits) for o in opts)
+            assert any(o.splits and any(d.zigzag for d in o.splits) for o in opts)
+            assert any(o.splits and not any(d.zigzag for d in o.splits) for o in opts)
     for t, prods in sp.prod.items():
         for i in prods:
             for j in sp.need[t]:
@@ -205,7 +205,7 @@ def test_spatial_options_lower_and_price(cs, cg, flat):
     order = set(computed(cs, cs.choice))
     for _ in range(8):
         fams = [rng.choice(sp.options[mc.name]).fam for mc in cg.macros if set(mc.ops) <= order]
-        r = check(cs, lower(cs, mesh, unpack(cg, Program(tuple(fams)))))
+        r = check(cs, lower(cs, mesh, unpack(cg, BlockProgram(tuple(fams)))))
         assert r.ok and max(r.error.values()) <= 1e-9, (r.error, r.violations)
 
 
@@ -223,7 +223,7 @@ def test_stage1_bounds_s1(cs, cg, flat):
         milp.fix(sk.sel, sk.mat, sk.z)
         obj, bound, status = milp.bound(60.0)
         params = tuple((w, sp.placements[w][k]) for w, k in sk.z.items())
-        s1 = price(cs, lower(cs, mesh, replace(sk.program, params=params)), sp.m, sp.tab, sp.blocks).makespan * US
+        s1 = price(cs, lower(cs, mesh, replace(sk.program, parameter_placement=params)), sp.m, sp.tab, sp.blocks).makespan * US
         assert (obj if status == 2 else bound) <= s1 * (1 + 1e-9), (sk.sel, obj, bound, s1)
 
 
@@ -237,9 +237,9 @@ def test_static_spmd_objective_is_additive(flat, prune):
     for name, rec in base.items():
         comp, comm = additive_value(view, rec["sel"], rec["mat"], rec["z"])
         assert comp + comm == pytest.approx(rec["objective"], rel=1e-9, abs=1e-6), name
-        assert not any(d.zigzag for f in rec["macro_program"].families for d in f.digits)
+        assert not any(d.zigzag for f in rec["macro_program"].mappings for d in f.splits)
     dflt = set(computed(flat.case, flat.case.choice))
-    assert {f.op for f in base["default"]["program"].families} == dflt
+    assert {f.op for f in base["default"]["program"].mappings} == dflt
 
 
 # ----------------------------------------------------------------------------------------------- Stage 2 (M3)
@@ -283,7 +283,7 @@ def test_moves(env, seeds):
     cs, cg, m, tab, blocks = env
     mv, rng = lns.Moves(cg, MESH), random.Random(0)
     base = seeds[0][0]
-    fams = {f.op: f for f in base.families}
+    fams = {f.op: f for f in base.mappings}
     contracting = [n for n in sorted(fams) if mv.macro(n).is_contracting]
     timed_progs, applied = [], {op: 0 for op in lns.OPERATORS}
     for _ in range(400):
@@ -291,29 +291,29 @@ def test_moves(env, seeds):
         if status != "ok":
             continue
         applied[op] += 1
-        assert new != base and all(mv.legal(f) for f in new.families), op
-        if any(timed(f.digits) for f in new.families if f.op in contracting):
+        assert new != base and all(mv.legal(f) for f in new.mappings), op
+        if any(timed(f.splits) for f in new.mappings if f.op in contracting):
             timed_progs.append(new)
     assert all(applied[op] for op in lns.OPERATORS if op != "M2_Propagate"), applied     # M2 needs time digits
     assert timed_progs
     carried = []
     for prog in timed_progs:                    # M2 on the MacroOp M1 gave time digits
-        tf = {f.op: f for f in prog.families}
-        src = next(n for n in contracting if timed(tf[n].digits))
+        tf = {f.op: f for f in prog.mappings}
+        src = next(n for n in contracting if timed(tf[n].splits))
         for _ in range(10):
             out = mv.propagate(tf, src, rng)
             if out:
-                assert all(mv.legal(f) and timed(f.digits) for f in out.values())
+                assert all(mv.legal(f) and timed(f.splits) for f in out.values())
                 carried.append((prog, out))
     assert carried
     prog, out = carried[0]
-    for p in (base, prog, replace(prog, families=tuple(out.get(f.op, f) for f in prog.families))):
+    for p in (base, prog, replace(prog, mappings=tuple(out.get(f.op, f) for f in prog.mappings))):
         assert _checked(cs, unpack(cg, p))
 
 
 def _draws(mv, prog, op, seed, n):
     """the programs of n draws of operator `op` on prog (its targets uniform), rng seeded"""
-    rng, fams, out = random.Random(seed), {f.op: f for f in prog.families}, []
+    rng, fams, out = random.Random(seed), {f.op: f for f in prog.mappings}, []
     names = [x for x in sorted(fams) if mv.eligible(op, fams, x)]
     for _ in range(n):
         name = rng.choice(names)
@@ -321,7 +321,7 @@ def _draws(mv, prog, op, seed, n):
             out.append(replace(prog, fences=mv.fence(prog, name)))
             continue
         new = mv.reshard(fams, name, rng)
-        out.append(new and replace(prog, families=tuple(new.get(f.op, f) for f in prog.families)))
+        out.append(new and replace(prog, mappings=tuple(new.get(f.op, f) for f in prog.mappings)))
     return out
 
 
@@ -334,9 +334,9 @@ def test_m5_m6(env, seeds, op):
     got = [p for p in progs if p is not None]
     assert got
     for p in got:
-        assert p != base and len(p.fences) <= 1 and all(mv.legal(f) for f in p.families)
+        assert p != base and len(p.fences) <= 1 and all(mv.legal(f) for f in p.mappings)
         if op == "M6_BlockReshard":
-            changed = [f for f, g in zip(p.families, base.families) if f != g]
+            changed = [f for f, g in zip(p.mappings, base.mappings) if f != g]
             assert 0 < len(changed) <= max(lns.REGION_SIZES)
     for p in {lns.canonical(p): p for p in got[:4]}.values():
         assert _checked(cs, unpack(cg, p))

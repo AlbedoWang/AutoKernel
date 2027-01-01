@@ -15,7 +15,7 @@ from proto.ir_study.common.check import check
 from proto.ir_study.common.signature import signature
 from proto.ir_study.ir_c import programs as P
 from proto.ir_study.ir_c import space as S
-from proto.ir_study.ir_c.ir import LOCAL, Digit, Family, check_family
+from proto.ir_study.ir_c.ir import LOCAL, AxisSplit, OpMapping, check_family
 from proto.ir_study.ir_c.lower import computed, lower
 
 GRID = [(c, m) for c in ("C2", "C3", "C4") for m in MESHES]
@@ -31,15 +31,15 @@ OUTSIDE = [("C2", m, P.heads_x_agkv) for m in MESHES[1:]] + [("C4", m, P.heads_x
 
 def _in_space(cs, mesh, prog):
     """families outside the generated space, weights placed outside space.param_options, more than one fence"""
-    bad = [f.op for f in prog.families if not S.contains(cs, mesh, f)]
-    bad += [w for w, d in prog.params if d not in S.param_options(cs.g, w, mesh)]
+    bad = [f.op for f in prog.mappings if not S.contains(cs, mesh, f)]
+    bad += [w for w, d in prog.parameter_placement if d not in S.param_options(cs.g, w, mesh)]
     return bad + (["fences"] if len(prog.fences) > 1 else [])
 
 
 def _entries(cs, mesh, prog, plan):
     """ops whose signature entry differs from the space's (space.op_entry)"""
     sig = {op: (bind, loops) for op, bind, loops in signature(cs, plan).ops}
-    return [f.op for f in prog.families if sig.get(f.op) != S.op_entry(cs.g, mesh, f)]
+    return [f.op for f in prog.mappings if sig.get(f.op) != S.op_entry(cs.g, mesh, f)]
 
 
 def _verdict(cs, mesh, prog, name, want):
@@ -114,18 +114,18 @@ def _att(cs):
 
 
 RULES = [  # (rule, what the rule forbids, digits of the attention family on the flat mesh)
-    ("C1", "splitting the head dim (an inner axis)", lambda R, o: (Digit(next(a for a in o.contract_axes
+    ("C1", "splitting the head dim (an inner axis)", lambda R, o: (AxisSplit(next(a for a in o.contract_axes
                                                                                 if a != R.key), 2, "u"),)),
     ("C2", "a KV-head loop inside an 8-way KV-head split (8 KV heads)",
-     lambda R, o: (Digit(R.heads[0], 8, "u"), Digit(R.heads[0], 2, "t0"))),
-    ("C2", "zigzag on a non-causal axis", lambda R, o: (Digit(R.heads[0], 8, "u", zigzag=True),)),
-    ("C3", "a dim split into fewer blocks than its size", lambda R, o: (Digit(R.seq, 4, "u"),)),
-    ("C4", "an inner time level without an outer one", lambda R, o: (Digit(R.seq, 8, "u"), Digit(R.key, 2, "t1"))),
+     lambda R, o: (AxisSplit(R.heads[0], 8, "u"), AxisSplit(R.heads[0], 2, "t0"))),
+    ("C2", "zigzag on a non-causal axis", lambda R, o: (AxisSplit(R.heads[0], 8, "u", zigzag=True),)),
+    ("C3", "a dim split into fewer blocks than its size", lambda R, o: (AxisSplit(R.seq, 4, "u"),)),
+    ("C4", "an inner time level without an outer one", lambda R, o: (AxisSplit(R.seq, 8, "u"), AxisSplit(R.key, 2, "t1"))),
     ("C5", "a ring whose step count differs from its ring size",
-     lambda R, o: (Digit(R.seq, 8, "u"), Digit(R.key, 4, "t0", shift=(0,)))),
-    ("C5", "a rotation shifted by its own axis", lambda R, o: (Digit(R.seq, 8, "u"), Digit(R.seq, 8, "t0", shift=(0,)))),
+     lambda R, o: (AxisSplit(R.seq, 8, "u"), AxisSplit(R.key, 4, "t0", shift=(0,)))),
+    ("C5", "a rotation shifted by its own axis", lambda R, o: (AxisSplit(R.seq, 8, "u"), AxisSplit(R.seq, 8, "t0", shift=(0,)))),
     ("C6", "a local digit inside the task's block (innermost)",
-     lambda R, o: (Digit(R.seq, 8, "u"), Digit(R.seq, 2, LOCAL))),
+     lambda R, o: (AxisSplit(R.seq, 8, "u"), AxisSplit(R.seq, 2, LOCAL))),
 ]
 
 
@@ -134,7 +134,7 @@ def test_rules_forbid(rule, what, digits):
     cs = case("C2")
     R, o = _att(cs)
     with pytest.raises(Illegal, match=f"^{rule} "):
-        check_family(cs.g, {"u": 8}, Family(o.name, digits(R, o)))
+        check_family(cs.g, {"u": 8}, OpMapping(o.name, digits(R, o)))
 
 
 def test_route_and_kernel_rules_forbid():
@@ -143,8 +143,8 @@ def test_route_and_kernel_rules_forbid():
     cs = case("C2")
     R, o = _att(cs)
     kv = [t for t in o.inputs if R.key in set(o.spec["rename"].get(t, {}).values())]
-    relay = Family(o.name, (Digit(R.key, 8, "u"), Digit(R.seq, 8, "t0", shift=(0,))), routes=((kv[0], "relay"),))
-    carry = Family(o.name, (Digit(R.seq, 8, "u"),), kernel="carry")
+    relay = OpMapping(o.name, (AxisSplit(R.key, 8, "u"), AxisSplit(R.seq, 8, "t0", shift=(0,))), routing=((kv[0], "relay"),))
+    carry = OpMapping(o.name, (AxisSplit(R.seq, 8, "u"),), kernel="carry")
     for fam in (relay, carry):
         with pytest.raises(Illegal, match="^C7 "):
             check_family(cs.g, {"u": 8}, fam)

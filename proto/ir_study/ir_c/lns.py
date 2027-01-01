@@ -3,7 +3,7 @@ from dataclasses import replace
 from multiprocessing import Pool
 
 from autokernel.mesh.ir import Illegal
-from autokernel.compiler.ir.block import Family, Program
+from autokernel.compiler.ir.block import OpMapping, BlockProgram
 from autokernel.compiler.lower import computed, lower
 from autokernel.compiler.search.milp import fuse
 from autokernel.compiler.search.lns import (
@@ -35,7 +35,7 @@ def random_macro_program(cg, mesh, rng, moves=None):
     merge consumer; no time digit, route, fence or weight start"""
     mv = moves or Moves(cg, tuple(tuple(d) for d in mesh))
     ops = set(computed(cg.case, cg.case.choice))
-    return Program(tuple(Family(mc.name, rng.choice(mv.options(mc.name)), "consumer")
+    return BlockProgram(tuple(OpMapping(mc.name, rng.choice(mv.options(mc.name)), "consumer")
                          for mc in cg.macros if set(mc.ops) <= ops))
 
 
@@ -52,7 +52,7 @@ def _expert_signature(k):
     try:
         prog = make()
         return {own_signature(e["cs"], e["mesh"], p, e["m"], e["tab"], e["blocks"])
-                for p in (prog, replace(prog, params=()))}
+                for p in (prog, replace(prog, parameter_placement=()))}
     except (Illegal, ValueError, IndexError):
         return set()
 

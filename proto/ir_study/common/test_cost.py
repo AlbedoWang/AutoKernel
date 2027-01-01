@@ -35,7 +35,7 @@ from proto.ir_study.common.cases import MESHES, case
 from proto.ir_study.common.cost import Blocks, _piece_compute, nbytes, price
 from proto.ir_study.common.plan import Compute
 from proto.ir_study.common.signature import CONTRACTING
-from proto.ir_study.ir_c.ir import Program
+from proto.ir_study.ir_c.ir import BlockProgram
 from proto.ir_study.ir_c.lower import computed, lower
 from proto.ir_study.ir_c.programs import program
 
@@ -70,21 +70,21 @@ def test_spmd_blocks_equal_ir0(name, family, machine):
     cs, prog, plan = _plan(name, FLAT, family)
     g, blocks = cs.g, Blocks(cs, m, tab)
     tc, hbm, sms = m.gpu.compute["tc"], m.memories["hbm"].peak, m.gpu.sms
-    fams = {f.op: f for f in prog.families}
+    fams = {f.op: f for f in prog.mappings}
     checked = attention = 0
     for task in plan.tasks:
         if not isinstance(task, Compute):
             continue
         fam, op = fams[task.op], g.op_by_name(task.op)
-        assert all(d.role == "u" for d in fam.digits), fam            # SPMD on the flat mesh: one spatial digit
-        tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fam.digits))
+        assert all(d.role == "u" for d in fam.splits), fam            # SPMD on the flat mesh: one spatial digit
+        tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fam.splits))
         mine, ir0 = blocks.compute(task.op, task.region), op_time(g, op, tiling, m, tab)
         if not (op.kind == "attention" and op.spec.get("causal")):
             assert mine == ir0, (task.op, task.dev)
             checked += 1
             continue
         qa, ka = op.spec["query_axis"], op.spec["key_axis"]
-        if {d.axis for d in fam.digits} & {qa, ka}:
+        if {d.axis for d in fam.splits} & {qa, ka}:
             continue        # a query-sharded causal leaf: IR-0 prices it with its cp_ranges geometry, not shared work
         lop = library_op(g, op)
         impls = capable_impls(g, lop, tiling)
@@ -194,7 +194,7 @@ def test_score_part_ring_fold_equals_ir0(machine):
     m, tab = machine
     cs, prog, plan = _plan("C5", FLAT, "ring" + C.ABSORB)
     g = cs.g
-    op, lop, ring, sp = _ring(cs, dict(prog.choice))
+    op, lop, ring, sp = _ring(cs, dict(prog.graph_selection))
     lse = [o for o, rule in sp.out_rule.items() if rule == "accumulate" and sp.contract.get(o) is not None
            and any(a.kind == "max" for a in sp.contract[o].accs)]
     ref = stream_time(m, sum(5 * state_bytes(g, ring, sp, o) + bytes_local(g, layout_of(g, o, ring.base(), "out"))
@@ -211,10 +211,10 @@ def _group(report, t, kind):
 
 def _check_transfer(g, m, grp, tr):
     """the copies only: copy_time's receiver merge pass (transfer.py:178-179) is S1's Merge folds"""
-    nccl, ce = lib_time(g, tr, m), copy_time(g, replace(tr, merge=""), m, "ce")
+    nccl, ce = lib_time(g, tr, m), copy_time(g, replace(tr, reduction=""), m, "ce")
     assert grp.options[f"nccl:{grp.kind}"] == nccl and grp.options["ce"] == ce
     print(f"{grp.tensor} {grp.kind}: NCCL {nccl * 1e6:.1f} us, CE {ce * 1e6:.1f} us"
-          + (f" + IR-0 merge pass {(copy_time(g, tr, m, 'ce') - ce) * 1e6:.1f} us" if tr.merge else "")
+          + (f" + IR-0 merge pass {(copy_time(g, tr, m, 'ce') - ce) * 1e6:.1f} us" if tr.reduction else "")
           + f", chosen {grp.chosen} (model)")
 
 
@@ -237,7 +237,7 @@ def test_move_groups_equal_ir0(machine):
                         derive_transfer(g, t, sharded(g, t, "u", R.seq), replicated(g, t)))
     cs, prog, plan = _plan("C2", FLAT, "tpsp")
     report = price(cs, plan, m, tab)
-    row, = [f.op for f in prog.families if C._gemm_kind(R, g, f.op, cs.params) == "row"]
+    row, = [f.op for f in prog.mappings if C._gemm_kind(R, g, f.op, cs.params) == "row"]
     t = cs.class_of[g.op_by_name(row).outputs[0]]
     over = g.op_by_name(row).contract_axes[0]
     _check_transfer(g, m, _group(report, t, "reduce-scatter"),
@@ -290,13 +290,13 @@ def test_group_kernel_saves_the_fusion_savings(machine):
     """the contraction-free ops ahead of the first contraction (the input RMSNorm) in one kernel per device"""
     m, tab = machine
     cs, prog, plan = _plan("C2", FLAT, "agkv")
-    g, choice = cs.g, {**cs.choice, **dict(prog.choice)}
+    g, choice = cs.g, {**cs.choice, **dict(prog.graph_selection)}
     ops = computed(cs, choice)
     first = next(k for k, o in enumerate(ops) if g.op_by_name(o).kind in CONTRACTING)
     group = set(ops[:first])
     assert len(group) > 1
-    fused = Program(tuple(replace(f, kernel="group:norm") if f.op in group else f for f in prog.families),
-                    prog.params, prog.choice, prog.fences)
+    fused = BlockProgram(tuple(replace(f, kernel="group:norm") if f.op in group else f for f in prog.mappings),
+                    prog.parameter_placement, prog.graph_selection, prog.fences)
     fplan = lower(cs, FLAT, fused)
     blocks = Blocks(cs, m, tab)
     base, mine = price(cs, plan, m, tab, blocks), price(cs, fplan, m, tab, blocks)

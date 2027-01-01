@@ -117,9 +117,9 @@ def instantiate(index, program):
                     paired={t[k]:t[w] for k,w in case.paired.items()},
                     params=tuple(t[w] for w in case.params), sharded=axes[case.sharded],
                     traced_names={})
-    families = tuple(replace(f, op=ops[f.op], digits=digits(f.digits),
-                             routes=tuple((t[x], route) for x,route in f.routes)) for f in program.families)
-    bound = replace(program, families=families, choice=choice(program.choice),
-                    params=tuple((t[w],digits(ds)) for w,ds in program.params),
+    families = tuple(replace(f, op=ops[f.op], splits=digits(f.splits),
+                             routing=tuple((t[x], route) for x,route in f.routing)) for f in program.mappings)
+    bound = replace(program, mappings=families, graph_selection=choice(program.graph_selection),
+                    parameter_placement=tuple((t[w],digits(ds)) for w,ds in program.parameter_placement),
                     fences=tuple(ops[n] for n in program.fences))
     return layer, bound

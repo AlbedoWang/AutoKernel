@@ -1,4 +1,4 @@
-"""Lower a Block IR program to a task graph (Plan).
+"""Lower a Block IR program to a task graph (TaskGraph).
 
 Every family is instantiated (ir.instantiate), then emitted through common.builders.Builder family by family in
 topological order, slot by slot; the families of one fused group ("group:<name>" kernels) together, slot by slot, every
@@ -69,9 +69,9 @@ class _Lowering:
     def __init__(self, case, mesh, prog, name):
         self.case, self.g, self.prog = case, case.g, prog
         self.mesh = Mesh(tuple(tuple(d) for d in mesh))
-        self.choice = {**case.choice, **dict(prog.choice)}
+        self.choice = {**case.choice, **dict(prog.graph_selection)}
         self.order = sorted(computed(case, self.choice), key=lambda op: case.g.op_by_name(op).phase == "bwd")
-        self.fams = {f.op: f for f in prog.families}
+        self.fams = {f.op: f for f in prog.mappings}
         if set(self.fams) != set(self.order):
             raise Illegal(f"C0 the program's families {sorted(set(self.fams) ^ set(self.order))} differ from G'")
         dims = dict(self.mesh.dims)
@@ -84,7 +84,7 @@ class _Lowering:
                 self.readers[t].append(op)
         _, self.contract = case.io(self.mesh.dims)
         alt = {c: n for c, n in case.choice.items() if len(case.alternatives.get(c, ())) > 1}
-        self.b = Builder(case, self.mesh.dims, name, {**alt, **dict(prog.choice)})
+        self.b = Builder(case, self.mesh.dims, name, {**alt, **dict(prog.graph_selection)})
         self.kid, self.carry, self.contrib, self.needs, self.sites, self.sent = {}, {}, {}, {}, set(), {}
         self.paired, self.backward = case.paired, False
 
@@ -110,7 +110,7 @@ class _Lowering:
         return self.needs[(t, dev)]
 
     def replica(self, fam, dev):
-        return tuple(self.mesh.coord(dev, u) for u in self.mesh.names if not any(d.role == u for d in fam.digits))
+        return tuple(self.mesh.coord(dev, u) for u in self.mesh.names if not any(d.role == u for d in fam.splits))
 
     def kernel(self, fam, dev, k):
         if fam.kernel == "own":
@@ -230,7 +230,7 @@ class _Lowering:
 
     def place_params(self):
         g, b, mesh = self.g, self.b, self.mesh
-        layouts = dict(self.prog.params)
+        layouts = dict(self.prog.parameter_placement)
         resident = {n: c for c, n in self.choice.items() if n in self.case.params}
         for t in self.readers:
             if t not in self.case.params and t not in resident.values():
@@ -244,7 +244,7 @@ class _Lowering:
                     box = self.need(t, dev)
                 if box is not None:
                     b.place(t, dev, box)
-            if name != t:                       # a resident parameter: Plan.inputs names it, plans read its class
+            if name != t:                       # a resident parameter: TaskGraph.inputs names it, plans read its class
                 b.plan.inputs[name] = b.plan.inputs.pop(t)
 
     def forward(self, fam, o, t, k, tau, per, steps):
@@ -256,7 +256,7 @@ class _Lowering:
         later = self.tasks[fam.op][k + self._stride(fam, lvl)]
         for dev in b.devices:
             box = project(g, o, per[dev][0], t)
-            dst = successor(self.mesh, fam.digits, i, dev)
+            dst = successor(self.mesh, fam.splits, i, dev)
             if not covers(g, [box], project(g, o, later[1][dst][0], t)):
                 raise Illegal(f"C8 relay {t} -> {fam.op}: device {dst} needs other data than {dev} forwards")
             b.move(t, box, dev, dst, max(b.present(dev, t, box), steps.get(dev, 0)))
@@ -264,7 +264,7 @@ class _Lowering:
     def _stride(self, fam, lvl):
         """slot-index distance of one step of time level lvl"""
         out = 1
-        for _, d in timed(fam.digits)[lvl + 1:]:
+        for _, d in timed(fam.splits)[lvl + 1:]:
             out *= d.n
         return out
 
@@ -278,7 +278,7 @@ class _Lowering:
             cov = coverage(g, o, out, per[dev][1])
             if cov is not None:
                 got.append((dev, project(g, o, per[dev][1], out), cov))
-        if fam.merge == "chain":
+        if fam.reduction == "chain":
             self.chain(fam, o, out, c, k, got, steps)
             return
         order = self._contributions(fam, o, out)
@@ -288,7 +288,7 @@ class _Lowering:
                 b.merge(dev, c, v, steps[dev], same_step=True)      # the only contribution: complete under the mask
                 continue
             sites = {}
-            if any(d.shift for d in fam.digits):
+            if any(d.shift for d in fam.splits):
                 # Reduce a rotated block once at its original owner. Readers can fetch the
                 # completed value without racing an in-place fold against outgoing partials.
                 sites[v] = contributors[0][1]
@@ -300,7 +300,7 @@ class _Lowering:
                         sites.setdefault(x, e)  # one fold per needed box, at the first device needing it
             destinations = sites.items()
             send = steps[dev] + 1
-            if (fam.merge == "replicated" and not any(d.shift for d in fam.digits)
+            if (fam.reduction == "replicated" and not any(d.shift for d in fam.splits)
                     and all(slot == k for slot, _ in contributors)
                     and all(merge_label_of(g, o, out, a) == "sum" for a in _axes(cov))):
                 ranks = [d for _, d in contributors]

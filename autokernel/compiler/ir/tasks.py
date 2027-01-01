@@ -1,11 +1,10 @@
-"""The instance-level plan of the IR study: the formalization's P = (G', W, pi, tau, kappa, mu, merge plan) written out
-for one concrete (small) instance, as the common target every candidate IR (A-E, and IR-0) lowers to.
+"""Task Graph materializes computation, communication and partial results over tensor regions.
 
 A plan is a list of tasks on the devices of a mesh, each at an integer logical time `step`.  Devices are 0..W-1; a mesh
 of dims ((name, size), ...) numbers them in mixed radix, dims[0] most significant (as autokernel.mesh.ir.Mesh).
 
 Names: a plan names tensors by their class -- the names ops read in Case.g (an op writes its class through its own
-output tensor; Case.class_of maps one to the other).  G': Plan.choice overrides Case.choice; Plan.choice[class] may
+output tensor; Case.class_of maps one to the other).  G': TaskGraph.choice overrides Case.choice; TaskGraph.choice[class] may
 name the class's resident parameter; an op may be computed only when it is chosen for every class it writes.
 
 Data model -- what a device holds: pieces.  A piece is (tensor, box, coverage):
@@ -50,7 +49,7 @@ several steps carries its state across them (e.g. a ring step loop with the accu
 semantic check does not price anything; kernel ids feed the structural signature and the "needs a generated kernel
 with a contraction / carried state" flag of the study.
 
-Initial residency (inputs) and required final residency (outputs): Plan.inputs / Plan.outputs, tensor -> list of
+Initial residency (inputs) and required final residency (outputs): TaskGraph.inputs / TaskGraph.outputs, tensor -> list of
 (dev, Box).  Parameters (weights) are inputs too: a plan states where each weight block starts.
 
 """
@@ -106,8 +105,8 @@ class Merge:
 
 
 @dataclass
-class Plan:
-    case: str                         # "C2" | "C3" | "C4"
+class TaskGraph:
+    case: str
     mesh: tuple                       # ((name, size), ...): ((u, 8),) | ((a, 2), (b, 4)) | ((a, 4), (b, 2))
     tasks: list = field(default_factory=list)
     inputs: dict = field(default_factory=dict)    # tensor -> [(dev, Box)]

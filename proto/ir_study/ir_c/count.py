@@ -22,7 +22,7 @@ from collections import defaultdict
 from proto.ir_study.common.cases import MESHES, case
 
 GROUPS = {"llama": ("C2", "C3", "C4"), "mla_prefill": ("C5", "C6"), "mla_decode": ("C7",)}
-from proto.ir_study.ir_c.ir import TIME, Family, is_spatial, reads
+from proto.ir_study.ir_c.ir import TIME, OpMapping, is_spatial, reads
 from proto.ir_study.ir_c.lower import computed
 from proto.ir_study.ir_c.space import (MERGES, multiplicity, op_entry, op_signature, param_options, partial,
                                        route_options, signatures_closed, skeletons, skeletons_closed, splittable)
@@ -53,7 +53,7 @@ def per_op(cs, mesh, op):
         n_core += layouts
         n_fam += layouts * rules
         n_part += layouts * rules if partial(cs, o, digits) else 0
-        sigs.add(op_entry(g, mesh, Family(op, digits)) if causal else op_signature(mesh, digits))
+        sigs.add(op_entry(g, mesh, OpMapping(op, digits)) if causal else op_signature(mesh, digits))
         views = [("cons", t, reads(g, o, t), route_options(g, o, digits, t)) for t in ins]
         views += [("prod", cs.class_of[out], set(o.iter_axes) - set(o.out_contract(out)),
                    MERGES if partial(cs, o, digits) else ("consumer",)) for out in o.outputs]
@@ -68,7 +68,7 @@ def per_op(cs, mesh, op):
     ext = dict(skeletons_sum=n_sk, signatures_sum=len(sigs))
     if len(splittable(g, o, sums=True)) > x:
         sks = list(skeletons(g, o, mesh, sums=True))
-        ext = dict(skeletons_sum=len(sks), signatures_sum=len({op_entry(g, mesh, Family(op, d)) if causal
+        ext = dict(skeletons_sum=len(sks), signatures_sum=len({op_entry(g, mesh, OpMapping(op, d)) if causal
                                                                  else op_signature(mesh, d) for d in sks}))
     loops = {k: {t: entry_counts(v) for t, v in d.items()} for k, d in side.items() if k.endswith("_time")}
     return dict(op=op, x=x, skeletons=n_sk, skeletons_closed=skeletons_closed(x, mesh), cores=n_core,

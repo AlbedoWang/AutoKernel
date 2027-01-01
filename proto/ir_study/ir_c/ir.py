@@ -1,5 +1,9 @@
-"""Compatibility imports for autokernel.compiler.ir.block."""
+"""Original study imports. The compiler owns Block IR."""
 from autokernel.compiler.ir.block import (
-    _square_rotation, blocks, check_family, clip, Digit, Family, instantiate, is_spatial, LOCAL, MERGES,
-    Program, radix, reads, relay_digit, ROUTES, spatial_values, successor, TIME, timed, values, whole_axes,
+    LOCAL, MERGES, ROUTES, TIME, AxisSplit, BlockProgram, OpMapping, _square_rotation, blocks, check_family,
+    clip, instantiate, is_spatial, radix, reads, relay_digit, spatial_values, successor, timed, values, whole_axes,
 )
+
+Digit = AxisSplit
+Family = OpMapping
+Program = BlockProgram
