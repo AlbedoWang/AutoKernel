@@ -1,5 +1,0 @@
-date: 2026-12-10T03:19:39Z
---- command: python3 -I proto/ir_study/ir_c/results/search/fullayer/m0_gemm/box/gemm_shapes.py
----
-shapes.json: 474 (N, K), 5194 jobs; with fewer than all M: [(4096, 4096, [32768]), (7168, 8192, [32768])]
-exit: 0

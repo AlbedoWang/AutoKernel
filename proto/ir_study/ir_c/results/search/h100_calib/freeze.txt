@@ -1,8 +1,0 @@
-# S1 frozen for the held-out check (step 4): cost.py and the h100 tables as of 2026-12-09T01:27:05Z
-acfd1baf34d9df739db70794397fedb760cc04add1b4c46e8533a63d74425dd9  proto/ir_study/common/cost.py
-33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
-62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
-68f68c1822920cfbf46dd131bfb53b5c769895d0a420e872d336d0bb541d7c3e  autokernel/data/tables/h100/leaf_measured.jsonl
-72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
-15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
-7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json

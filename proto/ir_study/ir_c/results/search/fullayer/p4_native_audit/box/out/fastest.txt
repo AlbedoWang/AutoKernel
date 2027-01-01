@@ -1,2 +1,0 @@
-fastest native C4: ulysses replicated cudnn
-fastest native C6: titan async_tp varlen_default

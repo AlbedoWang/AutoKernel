@@ -1,5 +1,0 @@
-d2_price_C4: exit: 124 | case C4 (53 ops), mesh 2x4 
-d2_build_C4: exit: 1 |          ^^^^^^^^^^^^^^^^ FileNotFoundError: [Errno 2] No such file or directory: '/home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m0_gate/1_gate/nonexistent/space.pkl' 
-d4_solve_C4: exit: 1 |          ^^^^^^^^^^^^^^^^ FileNotFoundError: [Errno 2] No such file or directory: '/home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m0_gate/1_gate/nonexistent/space.pkl' 
-b_baseline_C4: exit: 1 |                         ^^^^^^^^^^^^^^ FileNotFoundError: [Errno 2] No such file or directory: '/home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m0_gate/1_gate/nonexistent/ref.json' 
-d6_plans_C4: exit: 1 |                   ^^^^^^^^^^ FileNotFoundError: [Errno 2] No such file or directory: '/home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m0_gate/1_gate/nonexistent/run.json' 

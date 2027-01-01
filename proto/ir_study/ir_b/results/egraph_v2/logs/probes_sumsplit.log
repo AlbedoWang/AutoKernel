@@ -1,3 +1,0 @@
-packed product N_6c66f94f81a9a74c over _pkc9d50ee2c5 = [(0, 128), (128, 64), (192, 8)] (offset, size); device 3 computes Box(ranges=(('_pkc9d50ee2c5', ((48, 64), (152, 160), (195, 196))),))
-check ok=True error=0.0e+00 violations={}; moves of the product: 56 (sequence-sharded members read it whole along _pkc9d50ee2c5), family=None
-exit 0

@@ -1,5 +1,0 @@
-date: 2026-12-11T03:51:50Z
-exit: 0
-result: ok: {'all_reduce': (0.13122868537902832, 36.0), 'reduce_scatter': (0.8883655071258545, 8.0), 'all_gather': (0.0006165504455566406, 7.0)}; expected all_reduce 36.0, reduce_scatter 8, all_gather 7; NCCL env {'NCCL_DEBUG': 'INFO', 'NCCL_GRAPH_REGISTER': '0', 'NCCL_GRAPH_MIXING_SUPPORT': '0'}
-devices with NVLS multicast support: 8
-verdict: HEALTHY

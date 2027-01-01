@@ -1,8 +1,0 @@
-export 1024 exit 0
-export 32768 exit 0
-titan time exit 0
-ours exit 0
-nsys titan exit 0
-buckets titan exit 0
-nsys ours exit 0
-buckets ours exit 0

@@ -1,5 +1,0 @@
-03:51:32 batch t02_build launched (queued on ~/.gpu.lock)
-03:55:49 batch t02_build done, pulled back to proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/box/out/t02_build
-LOCK_REQUEST_2026-12-11T03:51:33Z
-LOCK_ACQUIRED_2026-12-11T03:51:33Z
-BATCH_END_2026-12-11T03:54:53Z

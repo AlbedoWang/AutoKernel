@@ -1,5 +1,0 @@
-00:21:43 batch measure_full launched (queued on ~/.gpu.lock)
-00:30:02 batch measure_full done, pulled back to proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/box/out/measure_full
-LOCK_REQUEST_2026-12-11T00:21:43Z
-LOCK_ACQUIRED_2026-12-11T00:21:43Z
-BATCH_END_2026-12-11T00:29:07Z

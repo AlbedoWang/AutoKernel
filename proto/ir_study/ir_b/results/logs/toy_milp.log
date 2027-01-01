@@ -1,8 +1,0 @@
-model: 419 variables (419 integer, 224 binary), 584 constraints
-brute-force feasible [(-1, -7, 0), (-1, 1, 0), (7, -7, 0), (7, 1, 0)]
-gurobi pool (4) [(-1, -7, 0), (-1, 1, 0), (7, -7, 0), (7, 1, 0)]  status 2
-solution (-1, -7, 0): check ok True (max error 2.2e-16), family ring
-solution (-1, 1, 0): check ok True (max error 2.2e-16), family ring
-solution (7, -7, 0): check ok True (max error 2.2e-16), family ring
-solution (7, 1, 0): check ok True (max error 2.2e-16), family ring
-exit 0

@@ -1,5 +1,0 @@
-00:41:15 batch h100 launched (queued on ~/.gpu.lock)
-01:21:16 batch h100 done, pulled back to proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/box/out/h100
-LOCK_REQUEST_2026-12-11T00:41:15Z
-LOCK_ACQUIRED_2026-12-11T00:41:15Z
-BATCH_END_2026-12-11T01:20:50Z

@@ -1,8 +1,0 @@
-set -eu
-cd "$(dirname "${BASH_SOURCE[0]}")"
-root=$PWD
-export PYTHONHASHSEED=0 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 AK_MACHINE=h100x8 CUDA_VISIBLE_DEVICES=""
-export XDG_CACHE_HOME="$root/cache" HF_HOME="$root/hf"
-export PYTHONPATH="$root/$1${PYTHONPATH:+:$PYTHONPATH}"
-py=$(command -v python)
-cd "$root/$1"

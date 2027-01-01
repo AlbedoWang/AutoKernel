@@ -1,4 +1,0 @@
-after x.LB = 1, before update: x.LB reads 0.0
-after optimize: x.LB reads 1.0
-after x.LB = 0 (restore), before update: x.LB reads 1.0
-after update: x.LB reads 0.0 ; gurobipy (13, 0, 3)

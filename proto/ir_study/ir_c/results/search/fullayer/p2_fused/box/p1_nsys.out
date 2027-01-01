@@ -1,6 +1,0 @@
-20:39:00 batch p1_nsys launched (queued on ~/.gpu.lock)
-20:40:45 batch p1_nsys done, pulled back to proto/ir_study/ir_c/results/search/fullayer/p2_fused/box/out/p1_nsys
-LOCK_REQUEST_2026-12-10T20:39:00Z
-LOCK_ACQUIRED_2026-12-10T20:39:00Z
-BATCH_END_2026-12-10T20:40:26Z
-exit: 0

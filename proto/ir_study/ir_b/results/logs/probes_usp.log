@@ -1,3 +1,0 @@
-usp head_dim=a, cyclic order: ok=True family=usp moves=[('E_000015_6cfdfc5809', 'all-to-all', 'a'), ('E_000015_6cfdfc5809', 'rotation', 'b'), ('E_000025_6c96e97e24', 'all-to-all', 'a'), ('E_000032_7869ead788', 'all-to-all', 'a'), ('E_000032_7869ead788', 'rotation', 'b'), ('E_000033_3be83ed69a', 'all-to-all', 'a')]
-usp head_dim=a, block order: ok=True family=None moves=[('E_000015_6cfdfc5809', 'all-to-all', 'ab'), ('E_000015_6cfdfc5809', 'rotation', 'b'), ('E_000025_6c96e97e24', 'all-to-all', 'ab'), ('E_000032_7869ead788', 'all-to-all', 'ab'), ('E_000032_7869ead788', 'rotation', 'b'), ('E_000033_3be83ed69a', 'all-to-all', 'ab')]
-exit 0

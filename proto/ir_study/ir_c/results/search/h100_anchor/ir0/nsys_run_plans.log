@@ -1,88 +1,0 @@
-date: 2026-12-08T23:33:45Z
-host: ip-172-31-60-147
---- version (local worktree, recorded before the sync):
-date: 2026-12-08T23:18:29Z
-git rev-parse HEAD: c08db05a7f7f32b78537b9f4da6ced67a3857d41
-branch: prototype/ir-c-search
-git status --short:
-?? proto/ir_study/h100_anchor/
-?? proto/ir_study/ir_c/results/search/h100_anchor/
-git diff --stat HEAD (tracked files):
---- sha256 on this machine:
-458b9738787123a76c18d66cd809e2f506a4ae8d12682d1fa56482b0baf88604  proto/ir_study/h100_anchor/execute.py
-1814cddb4225b11fcf6d620efae4f97b3bb7f3b5d68e162de4be1a1be60f71cf  proto/ir_study/h100_anchor/micro.py
-5270777f1a40f9b3a13d0a295aefabc853690513ec60204ea92b4457fbac8f86  proto/ir_study/h100_anchor/nsys_split.py
-25fdab354408535fc99ad0b7d2ce36802630458df50da7c7fe6fdf81dcc6a70c  proto/ir_study/h100_anchor/plans.py
-ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
-9c52d1fdf26b3e8144fd0d4549fb04f8142642140b4a2b0c5594b7131b47153f  proto/ir_study/h100_anchor/run.sh
-d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
-93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
-373680fa3a427c51c83e1afeffdf0f4c0b64fa96cb123a84abc8ff07a63239d2  proto/ir_study/common/builders.py
-3d9c7abd5c85586dc32b8f68f5cafb83250ac4efca1393a734a520f40300639b  proto/ir_study/common/cases.py
-128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
-7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
-2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
-867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
-840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
-8f3aa592b26ee410cfad3d976429e005609de8877c621a1683e4a5be2c0e3857  autokernel/runtime/lib.py
-5014c42f2d647523152647384752813ff4b60c5a703099a51eb567153c870c1e  autokernel/runtime/merge.py
-9c03f4bb202bfb061db42be8db6203cb939f768ed93ce95ecb967320f674471f  autokernel/runtime/sync.py
-fe1c47571b79d87fe0cc63a5146c4220a863d88a87602b561989ccd7f4c5989c  autokernel/runtime/symm.py
-bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
-db8cfa2f8d74526bb26af8cc0b46fca6bc479a109bf5826be5a9ec329506c2ef  autokernel/runtime/dispatch.py
-62709e3eb535294b3ca468ff77838611e3cfc3760b1fd03c55cd93bcceec03e1  autokernel/runtime/nccl_env.py
-2acff4c515366cd6365b709da7578cc0b1bfcfff080179e8b9e44ac20db3a580  autokernel/price/leaf.py
-ecbeac65d25a677a62bd3b4f24c0d4685ba41708981b0b324592ea30a5dc03f5  autokernel/price/transfer.py
-7608c04d909fd135a90377d2fe62a25ffb4363692e0730acd1e5fb617274f984  autokernel/price/steps.py
-4c187fef96ed3ef480466dd59ead1832d95a7d2dbbd6b4ff9d77ed2680e67876  autokernel/price/serial.py
-7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
-6c891f8d2d8e4f0b1b8284f4a23fe1eb6f6a3d8d4c6da6d3c3f9429588b1d75f  autokernel/data/subgroups/h100x8.jsonl
---- env:
-AK_MACHINE=h100x8
-LD_LIBRARY_PATH=/home/ubuntu/ak_env/lib/python3.12/site-packages/nvidia/cudnn/lib
-PYTHONHASHSEED=0
-python: /home/ubuntu/ak_env/bin/python 3.12.3
-torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7)
-0, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
-1, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
-2, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
-3, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
-4, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
-5, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
-6, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
-7, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
---- command: nsys profile -t cuda --cuda-graph-trace=node -f true -o proto/ir_study/ir_c/results/search/h100_anchor/ir0/ulysses_layer scripts/run_plans.sh proto/ir_study/ir_c/results/search/h100_anchor/ir0/ulysses_layer_nsys.jsonl proto/ir_study/ir_c/results/search/h100_anchor/ir0/ulysses_layer_32768_free.json
----
-WARNING: The version of the system or its configuration does not allow enabling CPU profiling:
-- CPU IP/backtrace sampling will be disabled.
-- CPU context switch tracing will be disabled.
-Try the 'nsys status --environment' command to learn more.
-
-W1208 23:33:55.712000 31717 torch/distributed/run.py:982] 
-W1208 23:33:55.712000 31717 torch/distributed/run.py:982] *****************************************
-W1208 23:33:55.712000 31717 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
-W1208 23:33:55.712000 31717 torch/distributed/run.py:982] *****************************************
-plan: ulysses_layer_32768_free.json {'tasks': 17, 'colls': 4, 'async_colls': 0, 'buffers': 60, 'arena_GB': {'flags': 2.56e-07, 'local': 0.891318016, 'symm': 0.25165824}, 'peak_live_GB': {'flags': 2.56e-07, 'local': 0.857763584, 'symm': 0.25165824}} kernel tasks: 5
-/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
-  sm.enable_symm_mem_for_group(group_name)
-/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
-  sm.enable_symm_mem_for_group(group_name)
-/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
-  sm.enable_symm_mem_for_group(group_name)
-/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
-  sm.enable_symm_mem_for_group(group_name)
-/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
-  sm.enable_symm_mem_for_group(group_name)
-/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
-  sm.enable_symm_mem_for_group(group_name)
-/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
-  sm.enable_symm_mem_for_group(group_name)
-/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
-  sm.enable_symm_mem_for_group(group_name)
-   check X1             rel 9.74e-04
-{"tag": "TORCH llama_prefill L1 B1 W8 plan:ulysses_layer_32768_free.json", "plan_id": "6dccefc11373", "graph_key": "d75fd576fd1a", "world": 8, "pred_us": 4114.921240222799, "real_kinds": ["lamport_a2a:1"], "pred_peak_GB": 1.1094220799999999, "arena_GB": {"flags": 2.56e-07, "local": 0.891318016, "symm": 0.25165824}, "peak_live_GB": {"flags": 2.56e-07, "local": 0.857763584, "symm": 0.25165824}, "eager_peak_GB": 0.991984128, "check_rel": 0.0009735864587128162, "build_s": 0.7772557735443115, "ref": "declared", "bf16_drift": 0.0, "tol": 0.05, "status": "OK", "graph_check_rel": 0.0009735864587128162, "graph_checks": [["X1", 0.0009735864554650148]], "ms": 5.110097408294678, "p10": 5.019298553466797, "p90": 5.117623805999756, "n_replays": 24, "trials": 5, "mode": "graph"}
-Collecting data...
-Generating '/tmp/nsys-ubuntu/nsys-report-3e3b.qdstrm'
-[1/1] [0%                          ] ulysses_layer.nsys-rep[1/1] [0%                          ] ulysses_layer.nsys-rep[1/1] [1%                          ] ulysses_layer.nsys-rep[1/1] [2%                          ] ulysses_layer.nsys-rep[1/1] [5%                          ] ulysses_layer.nsys-rep[1/1] [6%                          ] ulysses_layer.nsys-rep[1/1] [7%                          ] ulysses_layer.nsys-rep[1/1] [8%                          ] ulysses_layer.nsys-rep[1/1] [9%                          ] ulysses_layer.nsys-rep[1/1] [10%                         ] ulysses_layer.nsys-rep[1/1] [11%                         ] ulysses_layer.nsys-rep[1/1] [12%                         ] ulysses_layer.nsys-rep[1/1] [13%                         ] ulysses_layer.nsys-rep[1/1] [14%                         ] ulysses_layer.nsys-rep[1/1] [=15%                        ] ulysses_layer.nsys-rep[1/1] [=16%                        ] ulysses_layer.nsys-rep[1/1] [=17%                        ] ulysses_layer.nsys-rep[1/1] [==18%                       ] ulysses_layer.nsys-rep[1/1] [==19%                       ] ulysses_layer.nsys-rep[1/1] [==20%                       ] ulysses_layer.nsys-rep[1/1] [======================90%   ] ulysses_layer.nsys-rep[1/1] [=======================96%  ] ulysses_layer.nsys-rep[1/1] [========================98% ] ulysses_layer.nsys-rep[1/1] [========================100%] ulysses_layer.nsys-rep[1/1] [========================100%] ulysses_layer.nsys-rep
-Generated:
-	/home/ubuntu/ak/proto/ir_study/ir_c/results/search/h100_anchor/ir0/ulysses_layer.nsys-rep
