@@ -19,4 +19,4 @@ test = ["pytest"]
 include = ["autokernel", "autokernel.*"]
 
 [tool.setuptools.package-data]
-autokernel = ["data/**/*", "codegen/rt/*", "codegen/skel/*"]
+autokernel = ["data/**/*", "codegen/rt/**/*", "codegen/skel/*"]
