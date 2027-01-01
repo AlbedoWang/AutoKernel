@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 
 import torch
 
-from autokernel.compiler.artifacts import schedule_fields
+from autokernel.compiler.artifacts import report_json
 from autokernel.compiler.cost import Blocks, ScheduledGraph, _boundary_deps
 from autokernel.compiler.frontend import Region
 from autokernel.compiler.ir.geometry import intersect, make_box, project
@@ -18,8 +18,8 @@ class PhysicalPlan:
 
     @classmethod
     def from_run(cls, run: ScheduledGraph):
-        """Replay a priced candidate with the same group and node fields used by the loader."""
-        return cls(run.case, run.plan, schedule_fields(run), run.blocks, 0, run.mesh.world)
+        """Use the same schedule and storage accounting as a frozen candidate."""
+        return cls(run.case, run.plan, report_json(run.report()), run.blocks, 0, run.mesh.world)
 
     def __init__(self, case: Region, plan: TaskGraph, s1, blocks: Blocks, rank: int, world: int):
         from autokernel.runtime.expression import TORCH_DT

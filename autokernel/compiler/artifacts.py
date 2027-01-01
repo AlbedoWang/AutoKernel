@@ -78,12 +78,8 @@ def plan_from(j):
 
 def report_json(r):
     return dict(makespan=r.makespan, critical=r.critical, breakdown=r.breakdown, busy=r.busy,
-                peak_bytes=r.peak_bytes, weight_bytes=r.weight_bytes, **schedule_fields(r))
-
-
-def schedule_fields(r):
-    """Launch order and movement choices shared by in-memory and frozen schedules."""
-    return dict(groups=[dict(tensor=g.tensor, step=g.step, moves=g.moves, members=list(g.members), n=g.n, kind=g.kind,
+                peak_bytes=r.peak_bytes, weight_bytes=r.weight_bytes,
+                groups=[dict(tensor=g.tensor, step=g.step, moves=g.moves, members=list(g.members), n=g.n, kind=g.kind,
                              options=g.options, ce_into=g.ce_into, chosen=g.chosen) for g in r.groups],
                 nodes=[dict(name=n.name, kind=n.kind, res=[list(x) for x in n.res], order=list(n.order), tasks=n.tasks,
                             deps=sorted(n.deps), dur=n.dur, saved=n.saved, start=n.start, finish=n.finish,
