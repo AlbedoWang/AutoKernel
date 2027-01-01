@@ -34,12 +34,14 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 
-from autokernel.mesh.ir import Illegal, Mesh, merge_label_of
-from autokernel.compiler.ir.geometry import _axes
+from autokernel.compiler.frontend import Region
+from autokernel.compiler.ir.block import (
+    TIME, BlockProgram, blocks, check_family, instantiate, relay_digit, successor, timed, values,
+)
+from autokernel.compiler.ir.geometry import Builder, _axes, coverage, covers, intersect, ivs, make_box, merge_ivs, project
+from autokernel.compiler.ir.tasks import TaskGraph
 from autokernel.compiler.topology import remote
-from autokernel.compiler.ir.geometry import Builder, coverage, covers, intersect, ivs, make_box, merge_ivs, project
-from autokernel.compiler.ir.block import (TIME, blocks, check_family, instantiate, relay_digit, successor, timed,
-                                    values)
+from autokernel.mesh.ir import Illegal, Mesh, merge_label_of
 
 
 def computed(case, choice):
@@ -368,6 +370,6 @@ class _Lowering:
 
 
 # The default name is part of the existing plan JSON format.
-def lower(case, mesh, prog, name="ir_c"):
+def lower(case: Region, mesh, prog: BlockProgram, name="ir_c") -> TaskGraph:
     """the task graph of block program `prog` on `case` and `mesh`"""
     return _Lowering(case, mesh, prog, name).run()

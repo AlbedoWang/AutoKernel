@@ -94,8 +94,8 @@ from autokernel.runtime.dispatch import _attention_interval_pieces, _window_piec
 from autokernel.tools.check_ops import sliced_graph
 from autokernel.compiler.ir.geometry import (_axes, _causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box,
                                             needed, project, union_box, union_cov)
-from autokernel.compiler.ir.tasks import leaves
-from autokernel.compiler.ir.tasks import Compute, Merge, Move
+from autokernel.compiler.frontend import Region
+from autokernel.compiler.ir.tasks import Compute, Merge, Move, TaskGraph, leaves
 from autokernel.compiler.ir.signature import CONTRACTING
 from autokernel.compiler import topology
 from autokernel.compiler.topology import WORLD, collective_group, collective_time, p2p_time, pair_price, remote
@@ -766,7 +766,7 @@ def _boundary_deps(case, plan, node_of, nodes, output, grad):
 class ScheduledGraph:
     """A lowered Task Graph with move groups, launch dependencies and a priced queue order."""
 
-    def __init__(self, case, plan, blocks, realized=None, *, serial=False):
+    def __init__(self, case: Region, plan: TaskGraph, blocks: Blocks, realized=None, *, serial=False):
         self.serial = serial
         self.case, self.plan, self.g, self.blocks = case, plan, case.g, blocks
         self.realized = realized or {}
@@ -1256,7 +1256,7 @@ def schedule(nodes):
         raise ValueError(f"the plan's launches wait for each other in a cycle ({len(nodes) - done} unscheduled)")
 
 
-def price(case, plan, m, tab, blocks=None, realized=None) -> Report:
+def price(case: Region, plan: TaskGraph, m, tab, blocks=None, realized=None) -> Report:
     """Replay the specified move choices, or select by the complete queued schedule."""
     blocks = blocks or Blocks(case, m, tab)
     if realized is not None:
@@ -1317,7 +1317,7 @@ def _routes(base):
             yield end, chosen, serial
 
 
-def _select(case, plan, blocks):
+def _select(case: Region, plan: TaskGraph, blocks: Blocks) -> ScheduledGraph:
     base = ScheduledGraph(case, plan, blocks)
     end, chosen, serial = min(_routes(base), key=lambda row: row[0])
     if not chosen:

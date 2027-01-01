@@ -34,6 +34,7 @@ from autokernel.mesh.ir import Mesh
 from autokernel.compiler.ir.geometry import covers, intersect, project
 from autokernel.compiler.cost import nbytes
 from autokernel.compiler.ir.signature import CONTRACTING
+from autokernel.compiler.frontend import Region
 from autokernel.compiler.ir.block import AxisSplit, OpMapping, BlockProgram, instantiate
 from autokernel.compiler.search.price import optional_ops
 from autokernel.compiler.search.space import splittable
@@ -56,7 +57,7 @@ class MacroOp:
 
 @dataclass
 class CoarseGraph:
-    case: object
+    case: Region
     macros: tuple
     op_to_macro: dict
     macro_by_name: dict
@@ -99,7 +100,7 @@ def _branches(case):
     return {op: frozenset(out.get(op, ())) for op in case.ops}
 
 
-def coarsen(case):
+def coarsen(case: Region) -> CoarseGraph:
     return _coarsen(case, None)
 
 

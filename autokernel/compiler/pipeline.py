@@ -1,4 +1,5 @@
 """Compile a traced region. All passes operate on the same space and scheduled candidates."""
+from collections.abc import Callable
 from functools import partial
 
 from autokernel.compiler.search.candidate import ScheduledProgram
@@ -10,7 +11,11 @@ from autokernel.compiler.search.spatial import SpatialSpace
 from autokernel.mesh.ir import Illegal
 
 
-def _compile(space: SpatialSpace, propose, finalize=None) -> list[ScheduledProgram]:
+def _compile(
+    space: SpatialSpace,
+    propose: Callable[[SpatialSpace], list[ScheduledProgram]],
+    finalize: Callable[[list[ScheduledProgram]], list[ScheduledProgram]] | None = None,
+) -> list[ScheduledProgram]:
     # Partition order is also the tie break. Pool the shortlists before joint scheduling.
     candidates = []
     for cg in _reduction_partitions(space.cg):

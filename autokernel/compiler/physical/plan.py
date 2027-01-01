@@ -4,6 +4,8 @@ from collections import Counter, defaultdict
 import torch
 
 from autokernel.compiler.artifacts import schedule_fields
+from autokernel.compiler.cost import Blocks, ScheduledGraph, _boundary_deps
+from autokernel.compiler.frontend import Region
 from autokernel.compiler.ir.geometry import intersect, make_box, project
 from autokernel.compiler.ir.signature import CONTRACTING
 from autokernel.compiler.ir.tasks import Compute, Merge, TaskGraph
@@ -15,11 +17,11 @@ class PhysicalPlan:
     """A rank's storage and launch decisions. No device buffers or process groups."""
 
     @classmethod
-    def from_run(cls, run):
+    def from_run(cls, run: ScheduledGraph):
         """Replay a priced candidate with the same group and node fields used by the loader."""
         return cls(run.case, run.plan, schedule_fields(run), run.blocks, 0, run.mesh.world)
 
-    def __init__(self, case, plan: TaskGraph, s1, blocks, rank: int, world: int):
+    def __init__(self, case: Region, plan: TaskGraph, s1, blocks: Blocks, rank: int, world: int):
         from autokernel.runtime.expression import TORCH_DT
         self.case, self.g, self.plan, self.s1, self.blocks = case, case.g, plan, s1, blocks
         self.rank, self.world = rank, world
@@ -140,7 +142,6 @@ class PhysicalPlan:
                 if p.maker is not None and self.node_of[p.maker] != k:
                     mine[k].add(self.node_of[p.maker])
         if self.case.paired:
-            from autokernel.compiler.cost import _boundary_deps
             for k, deps in _boundary_deps(self.case, self.plan, self.node_of, nodes, "X1", "dX1").items():
                 mine[k].update(deps)
         bad = [k for k, nd in enumerate(nodes) if set(nd["deps"]) != mine[k]]
