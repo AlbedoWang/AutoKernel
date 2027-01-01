@@ -1,7 +1,6 @@
-# AutoKernel 项目约定
+# AutoKernel project guidelines
 
-- 所有搜索必须从零开始。每次从原始模型、输入规格、硬件描述、通用库算子测点和声明的约束重新建图、生成候选并求解。不得读取或手工移植以往搜索的计划、候选、排名、求解器状态或实测结果作为起点、筛选依据或调参反馈。多阶段搜索只能传递本次从零生成的中间结果。历史计划仅可在本次首选冻结后作为独立对照。记录从建图到冻结的完整耗时和输入来源。
-
-- 大矩阵张量必须分片，小张量允许复制。训练时，参与更新的梯度和优化器状态应与对应静态权重的布局匹配。
-- 与 TorchTitan 对比时，先验证 AutoKernel 选出的计划在正确执行下能否更快。不要仅因两者计划不同就修改搜索空间、约束或排序。
-- 用同一批 GPU、相同输入和设置的实测结果，区分计划本身的代价与执行引入的开销。若计划有优势但实际执行未兑现，优先修复执行层。证据不足时，明确说明尚未区分的因素。
+- Start every search from scratch. Rebuild the graph, generate candidates and solve using the original model, input specifications, hardware description, measurements of standard library operations and declared constraints. Never read or manually copy plans, candidates, rankings, solver state or measurements from earlier searches to initialize a search, filter candidates or tune parameters. In a multi-stage search, pass only intermediate results generated during the current run. Use historical plans only as independent baselines after freezing the top choice for the current run. Record the input sources and the full elapsed time from graph construction through plan freeze.
+- Shard large matrix tensors. Small tensors may be replicated. During training, gradients and optimizer states used in an update should have the same layout as the corresponding static weights.
+- When comparing AutoKernel with TorchTitan, first check whether the plan selected by AutoKernel can run faster when executed correctly. Do not change the search space, constraints or ranking solely because the two plans differ.
+- Use measurements from the same physical GPUs with identical inputs and settings to distinguish the cost of the plan itself from execution overhead. If the plan has an advantage that execution fails to deliver, fix the execution layer first. If the evidence is inconclusive, state which factors you cannot yet separate.
