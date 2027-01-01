@@ -36,7 +36,7 @@ The driver constructs a fresh graph, searches it, reloads the selected plan and 
 
 The default case is `llama_layer_train`. The four-block example excludes embeddings, loss and optimizer updates. See the [example guide](examples/README.md) for complete training steps, LoRA, chunked prefill and sliding-window attention.
 
-Single-host meshes are `2`, `4`, `8`, `2x4` and `4x2`. Use `--search-only` for the two-host `2x8` mesh and follow the example guide for distributed launch.
+Single-host search meshes are `2`, `4`, `8`, `2x4` and `4x2`. Use `--search-only` for the two-host `2x8` mesh and follow the example guide for distributed launch.
 
 ## Replay on GPUs
 
@@ -51,6 +51,20 @@ python -m torch.distributed.run --standalone --nproc-per-node=8 \
 ```
 
 Inspect the numerical checks in `results.jsonl` before interpreting replay timings. Only load trusted exports and pickles. Regenerate plans with this checkout if they use numbered workload names or previous Python module paths.
+
+## Run the training example
+
+The direct training driver needs eight H100s, FlashAttention-3 and TorchTitan with asynchronous tensor parallelism. Generate the rotary tables in a new directory, then launch the combined search and replay from the checkout root.
+
+```bash
+root=$PWD
+mkdir -p results/training-inputs
+(cd results/training-inputs && PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" python "$root/examples/llama3/70b/rotary.py")
+python -m examples.e2e results/training --case llama_layer_train --mesh 8 \
+    --rotary results/training-inputs/rotary.pt
+```
+
+This driver checks the TorchTitan and AutoKernel stacks against the same inputs. Use the [training scripts](examples/llama3/70b/README.md) for other device counts or LoRA.
 
 ## How it works
 
